@@ -1,11 +1,11 @@
 <!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'"><title>Nagi GPT版 | VR視線トレーニング</title>
-<link rel="stylesheet" href="style.css"></head><body>
+<link rel="stylesheet" href="style.css?v=3d1"></head><body>
 <header><div class="wrap"><strong><svg width="44" height="38" viewBox="0 0 44 38" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 19Q22 -8 42 19Q22 46 2 19Z"/><circle cx="22" cy="19" r="7"/><path d="M5 29Q22 42 39 29"/></svg>Nagi <span class="edition">GPT版</span></strong><button id="help"><i data-i="help"></i>使い方・注意点</button></div></header>
 <main class="wrap"><h1>視線トレーニング</h1>
 <div class="grid"><section class="session">
-<div class="art"><canvas id="lake" width="1800" height="900"></canvas><div class="caption"><small><i data-i="moon"></i>月夜の湖</small><h2>光を目で追う</h2><p>ゆっくり動く光を、自然にまばたきしながら<br>目で追ってみましょう。</p></div></div>
+<div class="art"><canvas id="lake" width="1800" height="900"></canvas><div class="caption"><small><i data-i="moon"></i>月夜の湖 ・ 3D</small><h2>光を目で追う</h2><p>手前と奥をゆっくり行き来する光を、<br>目で追ってみましょう。</p></div></div>
 <div class="options"><h3><i data-i="clock"></i>トレーニング時間</h3><div class="times"><button aria-pressed="true">1分</button><button aria-pressed="false">3分</button><button aria-pressed="false">5分</button></div>
 <button id="vr"><i data-i="vr"></i>VRでスタート</button><button id="flat"><i data-i="screen"></i>通常画面でスタート</button></div></section>
 <section class="history"><h2><i data-i="cal"></i>トレーニング記録</h2>
@@ -15,5 +15,6 @@
 <footer><i data-i="info"></i>近視などの視力矯正を目的とした医療機器ではありません。違和感があればすぐに中止してください。</footer></main>
 <dialog id="modal"><h2 id="title"></h2><div id="message"></div><button id="close">閉じる</button></dialog>
 <div id="stage" hidden><div id="orb"></div><div id="timer"></div><button id="stop">終了する</button></div>
-<script src="art.js"></script><script type="module" src="app.js"></script></body></html>
+<script src="art.js"></script><script type="module" src="app.js?v=3d1"></script></body></html>
+
 

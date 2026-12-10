@@ -1,3 +1,4 @@
+import {lakeWorld} from './world.js'
 import * as T from './three.module.js'
 const $=id=>document.getElementById(id)
 const icons={help:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0 M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 17v.2',moon:'M20 15A9 9 0 0 1 9 4A9 9 0 1 0 20 15Z',clock:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0 M12 6v6l4 2',vr:'M5 5h14q3 0 3 4v7q0 3-3 3h-3l-3-3h-2l-3 3H5q-3 0-3-3V9q0-4 3-4Z M7 11v1M17 11v1',screen:'M3 4h18v13H3Z M12 17v3M8 20h8',cal:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4M17 3v4M3 10h18M8 14h1M12 14h1M16 14h1M8 17h1M12 17h1',info:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M12 11v6M12 7v.3'}
@@ -29,12 +30,14 @@ for(let [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{selected=new Date(
 function notice(t,msg){$('title').textContent=t;$('message').innerHTML=msg;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
 $('help').onclick=()=>notice('使い方・注意点','Questのブラウザでこのページを開き、座って正面を向いてから「VRでスタート」を押してください。最初は1分から。光を無理なく目で追い、自然にまばたきします。時間になると自動で終了します。<p>途中でやめるにはコントローラーのトリガーを押すか、システムメニューからVRを終了します。頭痛、吐き気、かすみ、二重に見えるなどの症状があればすぐに外し、症状が続く場合は眼科に相談してください。</p><p>緑の点が記録のある日です。日付を押すと開始時刻と表示時間がわかります。視線は測定しません。記録はこのブラウザのローカルストレージに保存され、同じドメイン内の他のページからも読み取り可能です。記録をサーバーに送信する機能はありません。サイトデータを消すと記録は失われます。</p><b>医学的な根拠</b><p><a href="https://pubmed.ncbi.nlm.nih.gov/37740051/" target="_blank" rel="noopener noreferrer">眼の運動と近視の研究レビュー</a>では近視の予防・進行抑制効果は限定的です。この練習で視力が回復する根拠はありません。<a href="https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/convergence-insufficiency" target="_blank" rel="noopener noreferrer">輻輳不全の治療</a>には専門的な評価が必要です。</p><a href="https://learn.microsoft.com/en-us/windows/mixed-reality/design/comfort" target="_blank" rel="noopener noreferrer">VRの焦点と奥行きについて</a>')
+let view=null,screenRenderer=null,cam=null
 let duration=60,run=null,busy=false
 document.querySelectorAll('.times button').forEach(b=>b.onclick=()=>{duration=parseInt(b.textContent)*60;document.querySelectorAll('.times button').forEach(a=>a.setAttribute('aria-pressed',a===b))})
 function start(xr){run={xr,start:new Date(),elapsed:0,last:performance.now()}}
 function end(){
 if(!run)return
 let {start:d,elapsed,xr}=run;run=null;busy=false;$('stage').hidden=true
+if(view){view.dispose();view=null;screenRenderer.domElement.remove()}
 let sec=Math.min(duration,Math.floor(elapsed/1000))
 if(sec){records.unshift({date:key(d),time:pad(d.getHours())+':'+pad(d.getMinutes()),mode:xr?'VR':'通常画面',sec})
 try{localStorage.setItem('nagi-gpt-v1',JSON.stringify(records));saved=true}catch{saved=false}
@@ -48,11 +51,33 @@ let t=run.elapsed/1000,p=t*Math.PI/6
 return {x:Math.sin(p),y:Math.sin(p*2)*Math.sin(p/5),left:Math.max(0,Math.ceil(duration-t))}
 }
 function flat(){
-if(!run||run.xr)return
-let {x,y,left}=step();if(!left)return end()
-$('orb').style.left=50+x*26+'%';$('orb').style.top=50+y*14+'%'
-$('timer').textContent=pad(Math.floor(left/60))+':'+pad(left%60);requestAnimationFrame(flat)}
-$('flat').onclick=()=>{if(busy)return;busy=true;$('stage').style.backgroundImage='linear-gradient(#07173299,#07173299),url('+$('lake').toDataURL()+')';$('stage').hidden=false;start(null);flat()}
+ if(!run||run.xr)return
+ const {x,y,left}=step();if(!left)return end()
+ if(view){
+  const w=innerWidth,h=innerHeight
+  if(cam.aspect!==w/h||screenRenderer.domElement.clientWidth!==w||screenRenderer.domElement.clientHeight!==h){
+   cam.aspect=w/h;cam.fov=Math.max(58,2*Math.atan(.32/cam.aspect)*180/Math.PI)
+   cam.updateProjectionMatrix();screenRenderer.setSize(w,h)
+  }
+  view.update(run.elapsed/1000,x,y);screenRenderer.render(view.scene,cam)
+ }else{
+  $('orb').style.left=50+x*26+'%';$('orb').style.top=50+y*14+'%'
+ }
+ $('timer').textContent=pad(Math.floor(left/60))+':'+pad(left%60);requestAnimationFrame(flat)
+}
+$('flat').onclick=()=>{
+ if(busy)return
+ busy=true
+ try{
+  screenRenderer??=new T.WebGLRenderer({antialias:true})
+  screenRenderer.setPixelRatio(Math.min(devicePixelRatio,1.4))
+  cam=new T.PerspectiveCamera(58,0,.05,220)
+  view=lakeWorld();$('stage').prepend(screenRenderer.domElement);$('orb').hidden=true
+ }catch{
+  view=null;$('orb').hidden=false;$('stage').style.backgroundImage='linear-gradient(#07173299,#07173299),url('+$('lake').toDataURL()+')'
+ }
+ $('stage').hidden=false;start(null);flat()
+}
 $('stop').onclick=end
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&run&&!run.xr)end()})
 window.addEventListener('pagehide',end)
@@ -65,26 +90,22 @@ try{
 session=await navigator.xr.requestSession('immersive-vr')
 renderer=new T.WebGLRenderer({antialias:true})
 renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local')
-let scene=new T.Scene(),camera=new T.PerspectiveCamera(),group=new T.Group()
-scene.background=new T.Color(0x122143);scene.add(group)
-let tex=new T.CanvasTexture($('lake'));tex.colorSpace=T.SRGBColorSpace
-let bg=new T.Mesh(new T.PlaneGeometry(32,16),new T.MeshBasicMaterial({map:tex,color:0x777799}))
-bg.position.z=-5;group.add(bg)
-let orb=new T.Mesh(new T.SphereGeometry(.029,32,20),new T.MeshBasicMaterial({color:0xfff8cf}));group.add(orb)
-let halo=new T.Mesh(new T.SphereGeometry(.046,32,20),new T.MeshBasicMaterial({color:0xffee99,transparent:true,opacity:.23}));orb.add(halo)
+const world=lakeWorld(),camera=new T.PerspectiveCamera(65,1,.05,220)
+const {scene,root:group}=world
 let exiting=false,ready=false
 function leave(){if(!exiting){exiting=true;session.end().catch(()=>{exiting=false})}}
-session.addEventListener('end',()=>{renderer.setAnimationLoop(null);group.children.forEach(o=>{o.geometry.dispose();o.material.dispose()});halo.geometry.dispose();halo.material.dispose();tex.dispose();renderer.dispose();end();busy=false},{once:true})
+session.addEventListener('end',()=>{renderer.setAnimationLoop(null);world.dispose();renderer.dispose();end();busy=false},{once:true})
 session.addEventListener('select',()=>{if(run&&run.elapsed>900)leave()})
 await renderer.xr.setSession(session)
 renderer.setAnimationLoop((time,frame)=>{
 if(exiting||!frame)return
 if(!ready){let pose=frame.getViewerPose(renderer.xr.getReferenceSpace());if(!pose)return
-group.position.copy(pose.transform.position);group.quaternion.copy(pose.transform.orientation);ready=true;start(session)}
+group.position.copy(pose.transform.position);group.rotation.y=new T.Euler().setFromQuaternion(new T.Quaternion().copy(pose.transform.orientation),"YXZ").y;ready=true;start(session)}
 if(!run)return leave()
-let {x,y,left}=step();orb.position.set(x*.43,y*.18,-2);renderer.render(scene,camera)
+let {x,y,left}=step();world.update(run.elapsed/1000,x,y);renderer.render(scene,camera)
 if(!left)leave()
 })
 }catch(err){if(session)await session.end().catch(()=>{});busy=false;notice('VRを開始できませんでした','Questのブラウザでこのページを直接開き、VRへのアクセスを許可してください。PCやスマホでは「通常画面でスタート」で試せます。')}
 }
+
 

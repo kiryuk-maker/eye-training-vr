@@ -7,9 +7,10 @@ import { Button, C, Panel, place } from './ui.js';
 import { gatherInput, handleButtons, headDeviationDeg, recenter, setLaserMode, updateHeadMotion } from './input.js';
 import { updateBursts } from './objects.js';
 import { drawEyes, drawResultPanel, EyeLog } from './eyes.js';
-import { addToLog, best, dateKey, drawCalendarPanel, drawStatsPanel, levelInfo, pushHist, streak, updateBest } from './records.js';
+import { addToLog, best, dateKey, drawCalendarPanel, drawStatsPanel, levelInfo, markPlayed, pushHist, streak, updateBest } from './records.js';
 import { daysSinceTest, drawRecordsPanel, tests } from './progress.js';
 import { GAMES, COURSE } from './games/index.js';
+import { buildToday } from './plan.js';
 import { vtest } from './modes/vtest.js';
 import { WATCH_COURSES, makeWatch } from './modes/watch.js';
 import { freeSwing } from './modes/free.js';
@@ -19,47 +20,91 @@ const D = 2.4;        // メニューの距離（m）
 const D2 = 2.2;       // 説明・結果パネルの距離
 const screen = () => { const g = new THREE.Group(); stage.add(g); return g; };
 
-// ================================================================ メニュー
+// ================================================================ メニュー（最初の画面はシンプルに）
+// 大きな「今日のおすすめ」、その下に 4 つの入口、いちばん下に小さな設定と記録パネル
 const menuRoot = screen();
-const title = new Panel(2.1, 0.4, 500);
+const title = new Panel(2.1, 0.34, 500);
 place(title.mesh, menuRoot, 0, 24, D);
-function drawTitle() { // 1 日の使いすぎの目安をこえたら、3 行目で休むようにすすめる
+function drawTitle() { // 1 日の使いすぎの目安をこえたら、2 行目で休むようにすすめる
   const min = todayMinutes(), over = min >= DAY_MIN;
   title.draw([
     { t: '目のトレーニング VR', s: 0.13, b: true, c: C.white },
-    { t: `頭は動かさず、目だけで遊ぶ ${GAMES.length} 種目＋見るだけモード＋視機能テスト＋フリーモード`, s: 0.06, c: C.cyan },
     { t: over ? `今日は ${Math.round(min)} 分使いました。続けるより、目を休めましょう` : 'めまい・頭痛・目の痛み・二重に見えるときは、すぐ中止してください', s: 0.045, b: over, c: C.amber },
   ]);
 }
-// 上の段：コース・見るだけ・テスト・フリー。その下に種目（4 列 × 3 段、最後のマスは「注意事項」）。
-// 医療をもとにした種目（clinic）は枠を黄色に。終了ボタンは記録パネルの右
-const COLS = [-28, -9.4, 9.4, 28], MODE_ROW = 15, ROWS = [8, 1, -6];
-const cell = (b, i) => place(b.mesh, menuRoot, COLS[i % 4], ROWS[Math.floor(i / 4)], D);
-GAMES.forEach((g, i) => cell(new Button(`${i + 1}. ${g.name}`, g.sub, 0.7, 0.25, () => startList([g]), g.clinic ? '#ffc878' : undefined), i));
-cell(new Button('注意事項', '使う前に必ず読む', 0.7, 0.25, () => toSafety(), '#ff7a7a'), GAMES.length);
-const testBtn = new Button('視機能テスト', '', 0.7, 0.25, () => startList([vtest]), '#ffc878');
-const courseBtn = new Button('おまかせコース', `${COURSE.length}種目通し・約8分`, 0.7, 0.25, () => startList(COURSE.slice(), true), '#7fe6a8');
-const watchBtn = new Button('見るだけモード', '音声に合わせて目で追う', 0.7, 0.25, () => toWatchList(), '#c3a6ff');
-const freeBtn = new Button('フリーモード', 'ブランコを手で押す', 0.7, 0.25, () => startList([freeSwing]), '#7adcea');
-[courseBtn, watchBtn, testBtn, freeBtn].forEach((b, i) => place(b.mesh, menuRoot, COLS[i], MODE_ROW, D));
+let todayPlan = null;
+const todayBtn = new Button('', '', 1.6, 0.34, () => startList(todayPlan.list, true), '#7fe6a8');
+place(todayBtn.mesh, menuRoot, 0, 12.5, D);
+const whyPanel = new Panel(2.0, 0.13, 500, false);
+place(whyPanel.mesh, menuRoot, 0, 6.5, D);
+function drawToday() {
+  todayPlan = buildToday();
+  todayBtn.set(`今日のおすすめ（約${todayPlan.min}分）`, todayPlan.list.map(g => g.name).join(' → '));
+  whyPanel.draw([{ t: todayPlan.reasons.length ? `えらんだ理由：${todayPlan.reasons.join('／')}` : 'えらんだ理由：まんべんなく', s: 0.042, c: C.dim }]);
+}
+const MENU_COLS = [-27, -9, 9, 27];
+[
+  new Button('種目をえらぶ', `${GAMES.length}種目・おまかせコース`, 0.76, 0.27, () => toPick()),
+  new Button('見るだけモード', '音声に合わせて目で追う', 0.76, 0.27, () => toWatchList(), '#c3a6ff'),
+  new Button('はかる', '視機能テスト・融像・首ふり', 0.76, 0.27, () => toMeasure(), '#ffc878'),
+  new Button('記録・カレンダー', 'レベル・遊んだ日', 0.76, 0.27, () => toRecords(), '#c3a6ff'),
+].forEach((b, i) => place(b.mesh, menuRoot, MENU_COLS[i], -1, D));
+// 小さな設定（難易度・秒数・音声・注意事項）
+const lvBtn = new Button('', '', 0.56, 0.15, () => { settings.level = (settings.level + 1) % 3; saveSettings(); drawSettings(); });
+const secBtn = new Button('', '', 0.56, 0.15, () => { settings.sec = { 30: 45, 45: 60, 60: 30 }[settings.sec]; saveSettings(); drawSettings(); drawToday(); });
+const voiceBtn = new Button('', '', 0.56, 0.15, () => { settings.voice = !settings.voice; saveSettings(); drawSettings(); if (settings.voice) speak('音声ガイド、オン'); });
+const safetyBtn = new Button('注意事項', '', 0.56, 0.15, () => toSafety(), '#ff7a7a');
+[lvBtn, secBtn, voiceBtn, safetyBtn].forEach((b, i) => place(b.mesh, menuRoot, -21 + i * 14, -8.5, D));
+function drawSettings() {
+  lvBtn.set(`難易度：${lv().name}`); secBtn.set(`1種目：${settings.sec}秒`); voiceBtn.set(`音声：${settings.voice ? 'ON' : 'OFF'}`);
+}
+drawSettings();
+const stats = new Panel(2.1, 0.42, 500);
+place(stats.mesh, menuRoot, 0, -18, D);
 const exitBtn = new Button('VR を終了', 'ブラウザに戻る', 0.5, 0.25, () => session?.end(), '#ff7a7a');
-place(exitBtn.mesh, menuRoot, 36, -22, D);
+place(exitBtn.mesh, menuRoot, 36, -18, D);
+
+// ================================================================ 種目をえらぶ（分類ごと）
+const pickRoot = screen();
+const PICK = [
+  ['目を動かす', ['warmup', 'pursuit', 'saccade']],
+  ['奥行き・寄り目', ['depth', 'swing', 'brock']],
+  ['医療をもとにした種目', ['fusion', 'vor']],
+  ['遊び・休む', ['schulte', 'catch', 'free', 'cooldown']],
+];
+const byId = id => (id === 'free' ? freeSwing : GAMES.find(g => g.id === id));
+PICK.forEach(([name, ids], c) => {
+  const head = new Panel(0.76, 0.12, 500, false);
+  head.draw([{ t: name, s: 0.06, b: true, c: c === 2 ? C.amber : C.cyan }]);
+  place(head.mesh, pickRoot, MENU_COLS[c], 19, D);
+  ids.forEach((id, r) => {
+    const g = byId(id);
+    place(new Button(g.name.replace('フリーモード：', 'フリー：'), g.sub, 0.76, 0.24, () => startList([g]), c === 2 ? '#ffc878' : undefined).mesh, pickRoot, MENU_COLS[c], 13 - r * 6.6, D);
+  });
+});
+const courseBtn = new Button('おまかせコース', `${COURSE.length}種目を通しで・約8分`, 1.1, 0.22, () => startList(COURSE.slice(), true), '#7fe6a8');
+const pickBack = new Button('メニュー', '', 0.7, 0.2, () => toMenu());
+place(courseBtn.mesh, pickRoot, -9, -16, D); place(pickBack.mesh, pickRoot, 14, -16, D);
+
+// ================================================================ はかる（測定と記録）
+const measureRoot = screen();
+const measurePanel = new Panel(2.0, 0.24, 500, false);
+measurePanel.draw([
+  { t: 'はかる', s: 0.09, b: true, c: C.white },
+  { t: '数字は VR の中での目安で、医療用の検査ではありません', s: 0.042, c: C.dim },
+]);
+place(measurePanel.mesh, measureRoot, 0, 16, D2);
+const testBtn = new Button('視機能テスト', '', 0.9, 0.26, () => startList([vtest]), '#ffc878');
+const fusionBtn = new Button('融像トレーニング', '寄せる・開く力（Δ）', 0.9, 0.26, () => startList([byId('fusion')]), '#ffc878');
+const vorBtn = new Button('首ふり読み取り', '首を振りながら読む', 0.9, 0.26, () => startList([byId('vor')]), '#ffc878');
+[testBtn, fusionBtn, vorBtn].forEach((b, i) => place(b.mesh, measureRoot, -24 + i * 24, 6, D2));
+const measureRec = new Button('記録を見る', '', 0.7, 0.2, () => toRecords(), '#c3a6ff');
+const measureBack = new Button('メニュー', '', 0.7, 0.2, () => toMenu());
+place(measureRec.mesh, measureRoot, -10, -6, D2); place(measureBack.mesh, measureRoot, 10, -6, D2);
 function drawTestBtn() {
   const d = daysSinceTest();
   testBtn.set('視機能テスト', d === null ? '5項目・約4分（未受験）' : d >= 7 ? `前回 ${d}日前・受けどき！` : d === 0 ? '今日受けた・約4分' : `前回 ${d}日前・約4分`);
 }
-// 設定と記録
-const lvBtn = new Button('', '', 0.62, 0.17, () => { settings.level = (settings.level + 1) % 3; saveSettings(); drawSettings(); });
-const secBtn = new Button('', '', 0.62, 0.17, () => { settings.sec = { 30: 45, 45: 60, 60: 30 }[settings.sec]; saveSettings(); drawSettings(); });
-const voiceBtn = new Button('', '', 0.62, 0.17, () => { settings.voice = !settings.voice; saveSettings(); drawSettings(); if (settings.voice) speak('音声ガイド、オン'); });
-const recBtn = new Button('目の記録', '', 0.62, 0.17, () => toRecords(), '#c3a6ff');
-[lvBtn, secBtn, voiceBtn, recBtn].forEach((b, i) => place(b.mesh, menuRoot, -24 + i * 16, -13, D));
-function drawSettings() {
-  lvBtn.set(`難易度：${lv().name}`); secBtn.set(`1種目：${settings.sec}秒`); voiceBtn.set(`音声ガイド：${settings.voice ? 'ON' : 'OFF'}`);
-}
-drawSettings();
-const stats = new Panel(2.1, 0.42, 500);
-place(stats.mesh, menuRoot, 0, -22, D);
 
 // ================================================================ 説明
 const infoRoot = screen();
@@ -185,13 +230,13 @@ function checkDayLimit(extraSec) {
 }
 
 // ================================================================ 状態と画面の切り替え
-// state: safety | menu | info | count | play | result | records | calendar | watchlist | over
+// state: safety | menu | pick | measure | info | count | play | result | records | calendar | watchlist | over
 let state = 'menu', queue = [], game = null, gameRoot = null, countT = 0, playT = 0, playSec = 45;
 let isCourse = false, lastCount = -1, headBad = false, headBadCount = 0, hudT = 0, lastList = [];
 let eyeLog = new EyeLog(), courseLog = new EyeLog(), courseScores = [];
-let showCourseSummary = false, afterResultFn = null;
+let showCourseSummary = false, afterResultFn = null, courseTotal = 0;
 let session = null; // VR セッション（VR の中なら値あり）
-const ROOTS = [menuRoot, infoRoot, resultRoot, recRoot, watchRoot, safetyRoot, calRoot, overRoot];
+const ROOTS = [menuRoot, pickRoot, measureRoot, infoRoot, resultRoot, recRoot, watchRoot, safetyRoot, calRoot, overRoot];
 
 function show(next, root) {
   state = next;
@@ -207,17 +252,19 @@ function cleanupGame() {
 function leave() { cleanupGame(); queue = []; }
 function toMenu() {
   leave();
-  stats.custom(drawStatsPanel); drawTestBtn(); drawTitle();
+  stats.custom(drawStatsPanel); drawTestBtn(); drawTitle(); drawToday();
   show('menu', menuRoot); recenter();
 }
 function toRecords() { leave(); recPanel.custom(drawRecordsPanel); show('records', recRoot); recenter(); }
 function toCalendar() { leave(); const d = new Date(); calY = d.getFullYear(); calM = d.getMonth(); drawCalendar(); show('calendar', calRoot); recenter(); }
+function toPick() { leave(); show('pick', pickRoot); recenter(); }
+function toMeasure() { leave(); drawTestBtn(); show('measure', measureRoot); recenter(); }
 function toWatchList() { leave(); show('watchlist', watchRoot); recenter(); }
 function toSafety() { leave(); drawSafety(0); show('safety', safetyRoot); recenter(); }
 
 function startList(list, course = false) {
   if (todayMinutes() >= DAY_MAX && dayGoAhead !== new Date().toDateString()) return toOver([list, course]);
-  lastList = list.slice(); queue = list; isCourse = course; courseLog = new EyeLog(); courseScores = []; nextInQueue();
+  lastList = list.slice(); queue = list.slice(); isCourse = course; courseTotal = list.length; courseLog = new EyeLog(); courseScores = []; nextInQueue();
 }
 function nextInQueue() {
   cleanupGame();
@@ -225,7 +272,7 @@ function nextInQueue() {
   game = g; recenter();
   const idx = GAMES.indexOf(g) + 1, note = g.note?.();
   infoPanel.draw([
-    { t: `${isCourse ? `コース ${COURSE.length - queue.length}/${COURSE.length}　` : ''}${idx ? idx + '. ' : ''}${g.name}`, s: 0.11, b: true, c: C.white },
+    { t: `${isCourse ? `コース ${courseTotal - queue.length}/${courseTotal}　` : ''}${idx ? idx + '. ' : ''}${g.name}`, s: 0.11, b: true, c: C.white },
     ...g.howto.map(t => ({ t, s: 0.058, c: C.cyan })),
     ...(note ? [{ t: note, s: 0.05, b: true, c: C.amber }] : []),
     { t: `主に使う筋肉：${g.muscles}`, s: 0.05, c: C.violet },
@@ -250,6 +297,7 @@ function beginCountdown() {
 
 function finishGame() {
   const r = game.result(); r.score = Math.round(r.score);
+  markPlayed(game.id);
   const key = `${game.id}_${settings.level}`;
   const isBest = game.scored && updateBest(key, r.score);
   const xp = addToLog(playT, eyeLog);
@@ -287,7 +335,7 @@ function courseSummary() {
   showCourseSummary = false;
   const scored = courseScores.filter(s => s.scored);
   const lines = [
-    { t: 'おまかせコース　完了！', s: 0.09, b: true, c: C.white },
+    { t: 'コース　完了！', s: 0.09, b: true, c: C.white },
     { t: `合計 ${scored.reduce((a, b) => a + b.score, 0)} 点`, s: 0.1, b: true, c: C.amber },
     ...scored.map(s => ({ t: `${s.name}　${s.score} 点`, s: 0.04, c: C.cyan })),
     ...courseLog.summaryLines().map(t => ({ t, s: 0.04, c: C.white })),
@@ -385,7 +433,7 @@ if (safetyAcked()) toMenu(); else toSafety();
 // 動作確認用（URL に ?debug を付けたときだけ）
 if (location.search.includes('debug')) {
   window.__eye = {
-    GAMES, vtest, WATCH_COURSES, makeWatch, toRecords, toCalendar, toWatchList, toSafety, drawSafety, startList, beginCountdown, afterResult, camera, renderer, scene, THREE,
+    GAMES, vtest, WATCH_COURSES, makeWatch, toPick, toMeasure, buildToday, toRecords, toCalendar, toWatchList, toSafety, drawSafety, startList, beginCountdown, afterResult, camera, renderer, scene, THREE,
     get state() { return state; }, get game() { return game; }, get log() { return eyeLog; },
     skip(sec) { playT = Math.max(playT, playSec - sec); }, go() { countT = -1; }, breakNow() { breakT = BREAK_SEC; },
     show(name) { // パネルの中身を画面に重ねて表示（確認用）

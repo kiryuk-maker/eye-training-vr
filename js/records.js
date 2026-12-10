@@ -4,7 +4,7 @@ import { C, FONT } from './ui.js';
 const LOG_KEY = 'eyeTrainLog', BEST_KEY = 'eyeTrainBest2';
 export const store = JSON.parse(localStorage.getItem(LOG_KEY) || '{"days":{}}');
 export const best = JSON.parse(localStorage.getItem(BEST_KEY) || '{}');
-store.hist ||= {}; store.exp ||= 0;
+store.hist ||= {}; store.exp ||= 0; store.played ||= {}; // played: 種目ごとの最後に遊んだ日
 const saveStore = () => localStorage.setItem(LOG_KEY, JSON.stringify(store));
 
 // 日付 → YYYY-MM-DD（毎日の記録のキー）
@@ -104,4 +104,12 @@ export function drawCalendarPanel(ctx, k, p, year, month, marks = new Set()) {
   }
   ctx.textAlign = 'left'; ctx.fillStyle = C.dim; ctx.font = `400 ${0.032 * k}px ${FONT}`;
   ctx.fillText('色が明るいほど長く遊んだ日（20分で最大）　★ 視機能テスト　記録はこの端末のブラウザだけに保存', x0 * k, (p.h - 0.04) * k);
+}
+
+// 種目ごとの最後に遊んだ日（今日のおすすめで使う）
+export function markPlayed(id) { store.played[id] = today(); saveStore(); }
+export function daysSincePlayed(id) {
+  const d = store.played[id]; if (!d) return Infinity;
+  const [y, m, dd] = d.split('-').map(Number), t = new Date(); t.setHours(0, 0, 0, 0);
+  return Math.round((t - new Date(y, m - 1, dd)) / 864e5);
 }

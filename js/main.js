@@ -13,7 +13,7 @@ import { GAMES, COURSE } from './games/index.js';
 import { vtest } from './modes/vtest.js';
 import { WATCH_COURSES, makeWatch } from './modes/watch.js';
 import { freeSwing } from './modes/free.js';
-import { ackSafety, BREAK_LINES, BREAK_SEC, DAY_MIN, drawSafetyPage, safetyAcked, SAFETY_PAGES, todayMinutes } from './safety.js';
+import { ackSafety, BREAK_LINES, BREAK_SEC, DAY_MAX, DAY_MIN, DAY_STOP_LINES, DAY_WARN_LINES, drawSafetyPage, safetyAcked, SAFETY_PAGES, todayMinutes } from './safety.js';
 
 const D = 2.4;        // メニューの距離（m）
 const D2 = 2.2;       // 説明・結果パネルの距離
@@ -137,6 +137,25 @@ function drawSafety(i) {
   safetyNext.set(last ? (safetyAcked() ? '閉じる' : '読みました（はじめる）') : '次へ', `${safetyPage + 1}/${SAFETY_PAGES.length}`);
 }
 
+// ================================================================ プレイしすぎの確認（1 日 DAY_MAX 分をこえて始めようとしたとき）
+const overRoot = screen();
+const overPanel = new Panel(2.0, 0.6, 500);
+place(overPanel.mesh, overRoot, 0, 8, D2);
+let overList = null;
+const overStop = new Button('今日はやめる', 'メニューへ', 0.8, 0.22, () => toMenu(), '#7fe6a8');
+const overGo = new Button('それでも続ける', '短めにしましょう', 0.8, 0.22, () => { dayGoAhead = new Date().toDateString(); const l = overList; overList = null; startList(...l); }, '#ff7a7a');
+place(overStop.mesh, overRoot, -12, -12, D2); place(overGo.mesh, overRoot, 12, -12, D2);
+function toOver(args) {
+  leave(); overList = args;
+  overPanel.draw([
+    ...DAY_STOP_LINES,
+    { t: `今日の合計 ${Math.round(todayMinutes())} 分（目安は1日30分まで）`, s: 0.05, c: C.amber },
+    { t: '目の疲れ・頭痛・二重に見えるなどがあるときは、続けないでください', s: 0.042, c: C.dim },
+  ], { stroke: '#ff7a7a' });
+  show('over', overRoot); recenter();
+  speak('今日は60分をこえました。目を休めるため、今日はここまでにしましょう');
+}
+
 // ================================================================ プレイ中の表示
 const hud = new Panel(1.9, 0.36, 450);
 place(hud.mesh, stage, 0, 26, 2.3);
@@ -154,17 +173,25 @@ place(bigCount.mesh, stage, 0, 0, D2);
 const notice = new Panel(1.7, 0.26, 500);
 notice.mesh.material.depthTest = false; notice.mesh.renderOrder = 30;
 place(notice.mesh, stage, 0, 16, 2.0); notice.mesh.visible = false;
-notice.draw(BREAK_LINES, { stroke: '#ffc878' });
 let noticeT = 0, breakT = 0;
+function showNotice(lines, stroke = '#ffc878') { notice.draw(lines, { stroke }); noticeT = 12; }
+// 1 日のプレイしすぎ：30 分・60 分をこえた瞬間に 1 回ずつ知らせる（日付が変わったらやり直し）
+let dayWarned = { day: '', level: 0 }, dayGoAhead = '';
+function checkDayLimit(extraSec) {
+  const day = new Date().toDateString(), min = todayMinutes(extraSec);
+  if (dayWarned.day !== day) dayWarned = { day, level: min >= DAY_MAX ? 2 : min >= DAY_MIN ? 1 : 0 }; // 開いた時点の分は知らせ済み扱い
+  if (min >= DAY_MAX && dayWarned.level < 2) { dayWarned.level = 2; showNotice(DAY_STOP_LINES, '#ff7a7a'); speak('今日は60分をこえました。目を休めるため、今日はここまでにしましょう'); }
+  else if (min >= DAY_MIN && dayWarned.level < 1) { dayWarned.level = 1; showNotice(DAY_WARN_LINES); speak('プレイ時間が今日30分をこえました。そろそろ休みましょう'); }
+}
 
 // ================================================================ 状態と画面の切り替え
-// state: safety | menu | info | count | play | result | records | calendar | watchlist
+// state: safety | menu | info | count | play | result | records | calendar | watchlist | over
 let state = 'menu', queue = [], game = null, gameRoot = null, countT = 0, playT = 0, playSec = 45;
 let isCourse = false, lastCount = -1, headBad = false, headBadCount = 0, hudT = 0, lastList = [];
 let eyeLog = new EyeLog(), courseLog = new EyeLog(), courseScores = [];
 let showCourseSummary = false, afterResultFn = null;
 let session = null; // VR セッション（VR の中なら値あり）
-const ROOTS = [menuRoot, infoRoot, resultRoot, recRoot, watchRoot, safetyRoot, calRoot];
+const ROOTS = [menuRoot, infoRoot, resultRoot, recRoot, watchRoot, safetyRoot, calRoot, overRoot];
 
 function show(next, root) {
   state = next;
@@ -189,6 +216,7 @@ function toWatchList() { leave(); show('watchlist', watchRoot); recenter(); }
 function toSafety() { leave(); drawSafety(0); show('safety', safetyRoot); recenter(); }
 
 function startList(list, course = false) {
+  if (todayMinutes() >= DAY_MAX && dayGoAhead !== new Date().toDateString()) return toOver([list, course]);
   lastList = list.slice(); queue = list; isCourse = course; courseLog = new EyeLog(); courseScores = []; nextInQueue();
 }
 function nextInQueue() {
@@ -326,7 +354,8 @@ renderer.setAnimationLoop(() => {
   if (state === 'count') updateCount(dt);
   else if (state === 'play') {
     updatePlay(dt, input);
-    if ((breakT += dt) >= BREAK_SEC) { breakT = 0; noticeT = 12; speak('20分たちました。ヘッドセットを外して、遠くを見て休みましょう'); }
+    if ((breakT += dt) >= BREAK_SEC) { breakT = 0; showNotice(BREAK_LINES); speak('20分たちました。ヘッドセットを外して、遠くを見て休みましょう'); }
+    checkDayLimit(playT);
   }
   noticeT -= dt; notice.mesh.visible = noticeT > 0;
   if (fbT > 0) { fbT -= dt; fbPanel.mesh.visible = true; fbPanel.mesh.material.opacity = clamp(fbT / 0.3, 0, 1); }

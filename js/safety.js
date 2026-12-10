@@ -59,9 +59,18 @@ export function drawSafetyPage(ctx, k, p, idx) {
 
 // ------------------------------------------------------------ 休憩と 1 日の目安
 export const BREAK_SEC = 20 * 60;   // 続けて遊んだ時間がこれをこえたら休憩をすすめる
-export const DAY_MIN = 30;          // 1 日の合計がこれをこえたらメニューで知らせる
+export const DAY_MIN = 30;          // 1 日の合計がこれをこえたら注意（メニュー・プレイ中）
+export const DAY_MAX = 60;          // これをこえたら、始める前に「やりすぎ」の確認画面を出す
 export const BREAK_LINES = [
   { t: '20分たちました。休憩しましょう', s: 0.08, b: true, c: C.amber },
   { t: 'ヘッドセットを外して、6m以上先を20秒ほど眺めてください', s: 0.05, c: C.white },
 ];
-export const todayMinutes = () => (store.days[today()]?.sec || 0) / 60;
+export const todayMinutes = (extraSec = 0) => ((store.days[today()]?.sec || 0) + extraSec) / 60;
+export const DAY_WARN_LINES = [
+  { t: '今日は30分をこえました', s: 0.08, b: true, c: C.amber },
+  { t: '続けすぎると目が疲れます。そろそろ休みましょう', s: 0.05, c: C.white },
+];
+export const DAY_STOP_LINES = [
+  { t: '今日は60分をこえました', s: 0.08, b: true, c: C.red },
+  { t: '目を休めるため、今日はここまでにしましょう', s: 0.05, c: C.white },
+];

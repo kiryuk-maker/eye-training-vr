@@ -22,16 +22,16 @@ export const EX = {
     step: { len: 4, say: STRETCH.map(s => s[0]) },
   },
   pursuit3d: {
-    name: '奥行きのある追従', sec: 30, desc: '左右に動きながら、近づいたり遠ざかったりする玉を追う',
+    name: '奥行きのある追従', sec: 30, desc: '左右に大きく、上下にも波打ちながら、近づいたり遠ざかったりする玉を追う',
     voice: '左右に動きながら、近づいたり遠ざかったりします',
-    pos: t => sph(26 * Math.sin(2 * Math.PI * t / 6), 6 * Math.sin(2 * Math.PI * t / 9), logLerp(3, 0.6, wave(t, 7.5))),
+    pos: t => sph(34 * Math.sin(2 * Math.PI * t / 6), 16 * Math.sin(2 * Math.PI * t / 4.5), logLerp(3, 0.6, wave(t, 7.5))),
   },
   depth8: {
     name: '寝かせた8の字', sec: 30, desc: '床と平行に寝かせた「8」の字。手前と奥を行き来する',
     voice: '床に寝かせた8の字です。手前と奥を、なめらかに追いましょう',
     pos(t) {
       const u = 2 * Math.PI * t / 10;
-      return new THREE.Vector3(0.75 * Math.sin(u), -0.3, -(1.6 + 0.9 * Math.sin(2 * u)));
+      return new THREE.Vector3(1.05 * Math.sin(u), -0.3 + 0.25 * Math.sin(2 * u), -(1.6 + 0.9 * Math.sin(2 * u)));
     },
   },
   pushup: {
@@ -85,7 +85,7 @@ export const EX = {
     voice: '回りながら、近づいたり遠ざかったりします',
     pos(t) {
       const a = 2 * Math.PI * t / 4;
-      return sph(14 * Math.cos(a), 11 * Math.sin(a), logLerp(3.2, 0.45, wave(t, 10)));
+      return sph(22 * Math.cos(a), 17 * Math.sin(a), logLerp(3.2, 0.45, wave(t, 10)));
     },
   },
   saccade3d: {
@@ -96,7 +96,7 @@ export const EX = {
       const k = Math.floor(t / 1.3);
       if (k !== s.k) {
         s.k = k; let lo, la, n = 0;
-        do { lo = rand(-25, 25); la = rand(-15, 15); n++; } while (n < 30 && Math.hypot(lo - s.lo, la - s.la) < 14);
+        do { lo = rand(-33, 33); la = rand(-22, 22); n++; } while (n < 30 && Math.hypot(lo - s.lo, la - s.la) < 18);
         s.lo = lo; s.la = la; s.d = logLerp(0.45, 4, Math.random());
         s.orb.position.copy(sph(lo, la, s.d)); sfx.tick(clamp(lo / 25, -1, 1));
       }

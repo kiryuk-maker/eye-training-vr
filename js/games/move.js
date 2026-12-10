@@ -34,7 +34,7 @@ export const warmup = {
       if (this.lastStep === 99 && lt > 6) { this.lastStep = 100; speak('反対回り'); }
       const dir = lt < 6 ? 1 : -1, ph = (lt % 6) / 6 * Math.PI * 2 * dir;
       const a = smooth(0, 0.8, lt % 6) * (1 - smooth(5.4, 6, lt % 6));
-      lo = 24 * a * Math.sin(ph); la = 17 * a * Math.cos(ph);
+      lo = 33 * a * Math.sin(ph); la = 24 * a * Math.cos(ph);
       info = dir > 0 ? '時計回り' : '反時計回り';
     }
     this.pos = sph(lo, la, 2.2); this.orb.position.copy(this.pos); faceEye(this.orb.userData.face);
@@ -68,11 +68,11 @@ export const pursuit = {
     const segLen = 9, seg = Math.floor(t / segLen), lt = t - seg * segLen, sp = (1 + seg * 0.2) * lv().speed;
     const ph = 2 * Math.PI / 6 * sp * lt, a = smooth(0, 1.2, lt);
     switch (seg % 5) {
-      case 0: return [seg, 26 * a * Math.sin(ph), 0];
-      case 1: return [seg, 0, 16 * a * Math.sin(ph)];
-      case 2: return [seg, 18 * a * Math.sin(ph), 18 * a * Math.cos(ph) * a];
-      case 3: return [seg, 26 * a * Math.sin(ph * 0.7), 13 * a * Math.sin(ph * 1.4)];
-      default: return [seg, a * (16 * Math.sin(ph * 0.83) + 10 * Math.sin(ph * 1.71 + 1)), a * (9 * Math.sin(ph * 1.13 + 2) + 6 * Math.sin(ph * 2.07))];
+      case 0: return [seg, 34 * a * Math.sin(ph), 12 * a * Math.sin(ph * 2)]; // 横に大きく＋上下の波
+      case 1: return [seg, 10 * a * Math.sin(ph * 2), 24 * a * Math.sin(ph)]; // 縦に大きく＋左右の波
+      case 2: return [seg, 30 * a * Math.sin(ph), 22 * a * Math.cos(ph) * a];
+      case 3: return [seg, 34 * a * Math.sin(ph * 0.7), 20 * a * Math.sin(ph * 1.4)];
+      default: return [seg, a * (22 * Math.sin(ph * 0.83) + 12 * Math.sin(ph * 1.71 + 1)), a * (15 * Math.sin(ph * 1.13 + 2) + 9 * Math.sin(ph * 2.07))];
     }
   },
   update(dt, input) {

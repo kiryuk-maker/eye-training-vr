@@ -7,8 +7,8 @@ import { Button, C, Panel, place } from './ui.js';
 import { gatherInput, handleButtons, headDeviationDeg, recenter, setLaserMode, updateHeadMotion } from './input.js';
 import { updateBursts } from './objects.js';
 import { drawEyes, drawResultPanel, EyeLog } from './eyes.js';
-import { addToLog, best, drawStatsPanel, levelInfo, pushHist, streak, updateBest } from './records.js';
-import { daysSinceTest, drawRecordsPanel } from './progress.js';
+import { addToLog, best, dateKey, drawCalendarPanel, drawStatsPanel, levelInfo, pushHist, streak, updateBest } from './records.js';
+import { daysSinceTest, drawRecordsPanel, tests } from './progress.js';
 import { GAMES, COURSE } from './games/index.js';
 import { vtest } from './modes/vtest.js';
 import { WATCH_COURSES, makeWatch } from './modes/watch.js';
@@ -81,8 +81,24 @@ const recRoot = screen();
 const recPanel = new Panel(2.3, 1.0, 480);
 place(recPanel.mesh, recRoot, 0, 6, D2);
 const recTest = new Button('テストを受ける', '', 0.8, 0.2, () => startList([vtest]), '#ffc878');
-const recBack = new Button('メニュー', '', 0.8, 0.2, () => toMenu());
-place(recTest.mesh, recRoot, -11, -17, D2); place(recBack.mesh, recRoot, 11, -17, D2);
+const recCal = new Button('カレンダー', '遊んだ日', 0.7, 0.2, () => toCalendar(), '#7fe6a8');
+const recBack = new Button('メニュー', '', 0.7, 0.2, () => toMenu());
+[recTest, recCal, recBack].forEach((b, i) => place(b.mesh, recRoot, -16 + i * 16, -17, D2));
+
+// ================================================================ カレンダー（遊んだ日）
+const calRoot = screen();
+const calPanel = new Panel(2.3, 1.12, 480);
+place(calPanel.mesh, calRoot, 0, 7, D2);
+let calY = 0, calM = 0;
+function drawCalendar() {
+  const marks = new Set(tests.map(t => dateKey(new Date(t.at))));
+  calPanel.custom((ctx, k, p) => drawCalendarPanel(ctx, k, p, calY, calM, marks));
+}
+const calMove = n => { const d = new Date(calY, calM + n, 1); calY = d.getFullYear(); calM = d.getMonth(); drawCalendar(); };
+const calPrev = new Button('← 前の月', '', 0.6, 0.2, () => calMove(-1));
+const calNext = new Button('次の月 →', '', 0.6, 0.2, () => calMove(1));
+const calBack = new Button('目の記録へ', '', 0.6, 0.2, () => toRecords(), '#c3a6ff');
+[calPrev, calBack, calNext].forEach((b, i) => place(b.mesh, calRoot, -16 + i * 16, -20, D2));
 
 // ================================================================ 見るだけモード（コースを選ぶ）
 const watchRoot = screen();
@@ -142,13 +158,13 @@ notice.draw(BREAK_LINES, { stroke: '#ffc878' });
 let noticeT = 0, breakT = 0;
 
 // ================================================================ 状態と画面の切り替え
-// state: safety | menu | info | count | play | result | records | watchlist
+// state: safety | menu | info | count | play | result | records | calendar | watchlist
 let state = 'menu', queue = [], game = null, gameRoot = null, countT = 0, playT = 0, playSec = 45;
 let isCourse = false, lastCount = -1, headBad = false, headBadCount = 0, hudT = 0, lastList = [];
 let eyeLog = new EyeLog(), courseLog = new EyeLog(), courseScores = [];
 let showCourseSummary = false, afterResultFn = null;
 let session = null; // VR セッション（VR の中なら値あり）
-const ROOTS = [menuRoot, infoRoot, resultRoot, recRoot, watchRoot, safetyRoot];
+const ROOTS = [menuRoot, infoRoot, resultRoot, recRoot, watchRoot, safetyRoot, calRoot];
 
 function show(next, root) {
   state = next;
@@ -168,6 +184,7 @@ function toMenu() {
   show('menu', menuRoot); recenter();
 }
 function toRecords() { leave(); recPanel.custom(drawRecordsPanel); show('records', recRoot); recenter(); }
+function toCalendar() { leave(); const d = new Date(); calY = d.getFullYear(); calM = d.getMonth(); drawCalendar(); show('calendar', calRoot); recenter(); }
 function toWatchList() { leave(); show('watchlist', watchRoot); recenter(); }
 function toSafety() { leave(); drawSafety(0); show('safety', safetyRoot); recenter(); }
 
@@ -339,12 +356,12 @@ if (safetyAcked()) toMenu(); else toSafety();
 // 動作確認用（URL に ?debug を付けたときだけ）
 if (location.search.includes('debug')) {
   window.__eye = {
-    GAMES, vtest, WATCH_COURSES, makeWatch, toRecords, toWatchList, toSafety, drawSafety, startList, beginCountdown, afterResult, camera, renderer, scene, THREE,
+    GAMES, vtest, WATCH_COURSES, makeWatch, toRecords, toCalendar, toWatchList, toSafety, drawSafety, startList, beginCountdown, afterResult, camera, renderer, scene, THREE,
     get state() { return state; }, get game() { return game; }, get log() { return eyeLog; },
     skip(sec) { playT = Math.max(playT, playSec - sec); }, go() { countT = -1; }, breakNow() { breakT = BREAK_SEC; },
     show(name) { // パネルの中身を画面に重ねて表示（確認用）
       document.getElementById('dbg')?.remove();
-      const p = { hud, result: resultPanel, info: infoPanel, stats, title, records: recPanel, watch: watchPanel, safety: safetyPanel, notice }[name]; if (!p) return;
+      const p = { hud, result: resultPanel, info: infoPanel, stats, title, records: recPanel, calendar: calPanel, watch: watchPanel, safety: safetyPanel, notice }[name]; if (!p) return;
       const img = new Image(); img.id = 'dbg'; img.src = p.cv.toDataURL();
       img.style.cssText = 'position:fixed;left:0;top:0;width:100vw;background:#222;z-index:9'; document.body.appendChild(img);
     },

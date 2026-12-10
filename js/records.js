@@ -7,11 +7,10 @@ export const best = JSON.parse(localStorage.getItem(BEST_KEY) || '{}');
 store.hist ||= {}; store.exp ||= 0;
 const saveStore = () => localStorage.setItem(LOG_KEY, JSON.stringify(store));
 
-// offset 日前の日付（YYYY-MM-DD）
-export function dayKey(offset = 0) {
-  const d = new Date(); d.setDate(d.getDate() - offset);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+// 日付 → YYYY-MM-DD（毎日の記録のキー）
+export const dateKey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// offset 日前の日付
+export function dayKey(offset = 0) { const d = new Date(); d.setDate(d.getDate() - offset); return dateKey(d); }
 export const today = () => dayKey(0);
 
 // 目のレベル：動かした量（移動・ジャンプ・ピント切替）で経験値がたまる
@@ -76,4 +75,33 @@ export function drawStatsPanel(ctx, k, p) {
   });
   ctx.textAlign = 'left'; ctx.fillStyle = C.dim; ctx.font = `400 ${0.03 * k}px ${FONT}`;
   ctx.fillText('A/X：正面を合わせ直す　B/Y：メニューへ', 0.08 * k, H - 0.035 * k);
+}
+
+// 月のカレンダー：遊んだ日に色（長いほど明るい）と分数、★ = 視機能テストを受けた日（marks に YYYY-MM-DD）
+export function drawCalendarPanel(ctx, k, p, year, month, marks = new Set()) {
+  const W = p.w, x0 = 0.08, cw = (W - 0.16) / 7, top = 0.27, ch = 0.122;
+  const days = new Date(year, month + 1, 0).getDate(), start = new Date(year, month, 1).getDay();
+  const key = d => dateKey(new Date(year, month, d)), todayKey = today();
+  let total = 0, played = 0;
+  for (let d = 1; d <= days; d++) { const r = store.days[key(d)]; if (r) { total += r.sec; played++; } }
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left'; ctx.fillStyle = C.white; ctx.font = `700 ${0.075 * k}px ${FONT}`;
+  ctx.fillText(`${year}年 ${month + 1}月`, x0 * k, 0.09 * k);
+  ctx.textAlign = 'right'; ctx.fillStyle = C.green; ctx.font = `700 ${0.045 * k}px ${FONT}`;
+  ctx.fillText(`${played} 日・合計 ${Math.round(total / 60)} 分　いまの連続 ${streak()} 日`, (W - x0) * k, 0.09 * k);
+  ctx.textAlign = 'center'; ctx.font = `700 ${0.038 * k}px ${FONT}`;
+  '日月火水木金土'.split('').forEach((w, i) => { ctx.fillStyle = i === 0 ? C.red : i === 6 ? C.cyan : C.dim; ctx.fillText(w, (x0 + cw * (i + 0.5)) * k, 0.2 * k); });
+  for (let d = 1; d <= days; d++) {
+    const i = start + d - 1, x = (x0 + cw * (i % 7)) * k, y = (top + ch * Math.floor(i / 7)) * k;
+    const r = store.days[key(d)], min = r ? r.sec / 60 : 0, t = Math.min(1, min / 20);
+    ctx.fillStyle = r ? `rgb(${Math.round(47 + 208 * t)},${Math.round(111 + 89 * t)},${Math.round(124 - 4 * t)})` : '#122630';
+    ctx.beginPath(); ctx.roundRect(x + 0.006 * k, y + 0.006 * k, (cw - 0.012) * k, (ch - 0.012) * k, 0.015 * k); ctx.fill();
+    if (key(d) === todayKey) { ctx.strokeStyle = C.amber; ctx.lineWidth = 0.008 * k; ctx.stroke(); }
+    ctx.textAlign = 'left'; ctx.fillStyle = r ? '#0b1a20' : C.dim; ctx.font = `700 ${0.03 * k}px ${FONT}`;
+    ctx.fillText(String(d), x + 0.02 * k, y + 0.03 * k);
+    if (r) { ctx.textAlign = 'center'; ctx.font = `700 ${0.04 * k}px ${FONT}`; ctx.fillText(`${min < 1 ? '<1' : Math.round(min)}分`, x + cw * k / 2, y + ch * 0.62 * k); }
+    if (marks.has(key(d))) { ctx.textAlign = 'right'; ctx.fillStyle = r ? '#7a2a00' : C.amber; ctx.font = `700 ${0.036 * k}px ${FONT}`; ctx.fillText('★', x + (cw - 0.02) * k, y + 0.032 * k); }
+  }
+  ctx.textAlign = 'left'; ctx.fillStyle = C.dim; ctx.font = `400 ${0.032 * k}px ${FONT}`;
+  ctx.fillText('色が明るいほど長く遊んだ日（20分で最大）　★ 視機能テスト　記録はこの端末のブラウザだけに保存', x0 * k, (p.h - 0.04) * k);
 }

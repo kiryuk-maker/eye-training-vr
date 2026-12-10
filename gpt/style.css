@@ -3,3 +3,14 @@
 .edition{font:600 13px sans-serif;letter-spacing:0;background:#edf1ff;color:#354ec0;padding:5px 8px;border-radius:8px}@media(max-width:390px){header button{font-size:13px;padding:4px}strong{gap:5px}}
 
 #stage canvas{inset:0}#timer{position:relative;text-shadow:0 2px 5px #08152e;pointer-events:none}
+
+#courses{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-bottom:21px}
+#courses button{flex-direction:column;gap:4px;font-size:16px;padding:11px 0;border:1px solid #d9dfec}
+#courses span{font-size:13px;font-weight:500;color:#647296}
+#courses [aria-pressed=true]{background:#eef2ff;box-shadow:inset 0 0 0 1px #4965e5;border-color:#4965e5;color:#344ed1}
+#courses [aria-pressed=true] span{color:#344ed1}
+.caption p{max-width:18em}
+.art[data-course]:not([data-course="0"]) .caption{background:linear-gradient(90deg,#06102dbd,transparent 78%);min-height:inherit;height:100%}
+.art{min-height:270px}
+#logs div{gap:5px;flex-wrap:wrap}
+@media(max-width:520px){#courses{grid-template-columns:repeat(2,1fr)}#courses button{flex-direction:row;gap:8px;font-size:15px}.caption p{max-width:15em}.art{min-height:230px}}

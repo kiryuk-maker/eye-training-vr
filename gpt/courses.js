@@ -1,3 +1,4 @@
+import {buildReef} from './reef.js'
 import * as T from './three.module.js'
 import {lakeWorld} from './world.js?v=motion3'
 
@@ -14,7 +15,7 @@ export function worldFor(id){
  let seed=120
  const r=()=> (seed=seed*16807%2147483647)/2147483647
  const space=id===1,sea=id===2
- const fog=space?0x151238:sea?0x08617e:0x205552
+ const fog=space?0x151238:sea?0x074961:0x205552
  scene.background=new T.Color(fog)
  scene.fog=new T.FogExp2(fog,space?.009:sea?.064:.075)
  const add=(geometry,material,x,y,z)=>{
@@ -30,12 +31,16 @@ export function worldFor(id){
     vec3 d=normalize(v);float h=d.y;
     float l=length(d-normalize(vec3(.48,.7,-1.)));
     vec3 c;
-    if(mode==1){
+    if(mode==2){
+     float ray=.6+.22*sin(48.*d.x+22.*h)+.18*sin(91.*d.x+37.*h);
+     c=mix(vec3(.031,.316,.431),vec3(.015,.62,.69),smoothstep(0.,.85,h));
+     c+=vec3(.47,.66,.57)*exp(-l*3.4)*ray*smoothstep(.0,.52,h);
+    }else if(mode==1){
      float a=h-.25*d.x-.09*sin(d.x*7.);
      c=vec3(.026,.035,.124)+vec3(.18,.075,.25)*exp(-abs(a)*4.)+vec3(.045,.08,.18)*exp(-l*2.);
     }else{
      float beam=.5+.25*sin(38.*d.x+17.*h)+.25*sin(61.*d.x+31.*h);
-     c=mix(mode==2?vec3(.005,.07,.19):vec3(.018,.07,.09),mode==2?vec3(.025,.53,.64):vec3(.21,.49,.39),smoothstep(-.45,.82,h));
+     c=mix(vec3(.018,.07,.09),vec3(.21,.49,.39),smoothstep(-.45,.82,h));
      c+=vec3(.47,.63,.52)*exp(-l*3.)*(.65+.35*beam);
     }
     gl_FragColor=vec4(c,1.);
@@ -61,7 +66,7 @@ export function worldFor(id){
   }
   root.add(obj);return obj
  }
- let bubbles
+ let bubbles,animateReef
  if(space){
   const planet=add(new T.SphereGeometry(3.3,64,40),new T.MeshLambertMaterial({color:0xb594e8}),9,5.4,-18)
   for(const [a,b,col] of [[4,4.4,0x8a72c9],[4.5,5.5,0xc7baff],[5.62,5.72,0xffe6c0],[5.8,6.1,0x756fc9]]){
@@ -74,25 +79,16 @@ export function worldFor(id){
    return [d*Math.cos(a),-2.5-r()*3,d*Math.sin(a),w,w*.68,w*.9,r()*4,r()*3,r()*5,0x665887]
   })
  }else{
-  add(new T.CircleGeometry(60,64),basic(sea?0x164560:0x102e2d),0,-1.85,0).rotation.x=-Math.PI/2
+  if(!sea){
+  add(new T.CircleGeometry(60,64),basic(0x102e2d),0,-1.85,0).rotation.x=-Math.PI/2
   batch(new T.IcosahedronGeometry(1,1),280,()=>{
    let a=r()*6.283,d=2+r()*23,w=.22+r()*1.2
-   return [Math.cos(a)*d,-1.94,Math.sin(a)*d,w,w*(.2+r()*.5),w*.82,0,a,0,sea?0x275673:0x1c4540]
+   return [Math.cos(a)*d,-1.94,Math.sin(a)*d,w,w*(.2+r()*.5),w*.82,0,a,0,0x1c4540]
   })
+  }
   if(sea){
-   const branches=[]
-   function coral(x,y,z,len,angle,color,n){
-    let dx=Math.sin(angle)*len,dy=Math.cos(angle)*len
-    branches.push([x+dx/2,y+dy/2,z,len*.11,len*1.09,len*.11,0,0,-angle,color])
-    if(n)for(let sign of [-1,1])coral(x+dx,y+dy,z,len*(.6+.23*r()),angle+sign*(.25+r()*.52),color,n-1)
-   }
-   for(let i=0;i<78;i++){
-    const a=r()*6.28,d=2.4+r()*14,x=Math.cos(a)*d
-    if(Math.abs(x)<d*.34+1.25||d<3.8)continue
-    coral(x,-1.87,Math.sin(a)*d,.55+r()*.5,0,[0xff797e,0xe9a067,0x9969c0,0x52d6bb][i%4],4)
-   }
-   batch(new T.CylinderGeometry(.71,1,1,5),branches.length,i=>branches[i])
-   bubbles=batch(new T.TorusGeometry(1,.045,4,18),70,()=>{
+   animateReef=buildReef(root,r)
+   bubbles=batch(new T.TorusGeometry(1,.052,3,12),44,()=>{
     const w=.015+r()*.07
     return [(r()<.5?-1:1)*(1.65+r()*6),r()*9-3,-3-r()*9,w,w,w,0,0,0,0x80e3ef]
    },false)
@@ -119,7 +115,7 @@ export function worldFor(id){
   orb.scale.setScalar(size)
   orb.position.set(d*.224*x,d*.102*y,-d);orb.lookAt(root.position)
   if(!space)specks.position.y=.22*Math.sin(t*.43)
-  if(bubbles)bubbles.position.y=1.1*Math.sin(t*.19)
+  if(bubbles){animateReef(t);bubbles.position.y=1.1*Math.sin(t*.19)}
  },dispose(){
   root.traverse(o=>{if(o.geometry&&!o.isSprite)o.geometry.dispose();o.material?.dispose();if(o.isInstancedMesh)o.dispose()})
   glow.material.map.dispose()

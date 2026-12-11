@@ -14,3 +14,5 @@
 .art{min-height:270px}
 #logs div{gap:5px;flex-wrap:wrap}
 @media(max-width:520px){#courses{grid-template-columns:repeat(2,1fr)}#courses button{flex-direction:row;gap:8px;font-size:15px}.caption p{max-width:15em}.art{min-height:230px}}
+
+#today{margin-left:auto;padding:7px 12px;font-size:14px;color:#344ed1;background:#edf1ff}#today:hover{background:#dce4ff}button:focus-visible{outline:3px solid #856217;outline-offset:3px}

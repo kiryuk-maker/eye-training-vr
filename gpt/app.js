@@ -1,14 +1,11 @@
+import {key,fmt,readSessions,save,begin,tick,relevant} from './sessions.js'
 import {worldFor,motion,courses} from './courses.js'
 import * as T from './three.module.js'
 const $=id=>document.getElementById(id)
 const icons={help:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0 M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 17v.2',moon:'M20 15A9 9 0 0 1 9 4A9 9 0 1 0 20 15Z',clock:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0 M12 6v6l4 2',vr:'M5 5h14q3 0 3 4v7q0 3-3 3h-3l-3-3h-2l-3 3H5q-3 0-3-3V9q0-4 3-4Z M7 11v1M17 11v1',screen:'M3 4h18v13H3Z M12 17v3M8 20h8',cal:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4M17 3v4M3 10h18M8 14h1M12 14h1M16 14h1M8 17h1M12 17h1',info:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M12 11v6M12 7v.3'}
 document.querySelectorAll('i').forEach(i=>i.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[i.dataset.i]+'"/></svg>')
-const pad=n=>String(n).padStart(2,'0'),key=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-'),fmt=s=>(s>=60?Math.floor(s/60)+'分':'')+(s%60||!s?s%60+'秒':'')
-let selected=new Date(),records=[],saved=true
-try{
- const data=JSON.parse(localStorage.getItem('nagi-gpt-v1')||'[]')
- if(Array.isArray(data))records=data.filter(a=>a&&typeof a.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(a.date)&&typeof a.time==='string'&&/^\d{2}:\d{2}$/.test(a.time)&&['VR','通常画面'].includes(a.mode)&&Number.isInteger(a.sec)&&a.sec>0&&a.sec<=300)
-}catch{saved=false}
+const pad=n=>String(n).padStart(2,'0')
+let selected=new Date(),records=readSessions()
 function calendar(){
 const y=selected.getFullYear(),m=selected.getMonth(),prefix=key(selected).slice(0,7),list=records.filter(a=>a.date.startsWith(prefix)),days=new Set(list.map(a=>a.date)),sum=list.reduce((s,a)=>s+a.sec,0)
 $('month').textContent=y+'年'+(m+1)+'月'
@@ -18,7 +15,7 @@ $('count').innerHTML='<span>'+days.size+'</span>日'
 $('days').innerHTML=[...'日月火水木金土'].map(d=>'<label>'+d+'</label>').join('')+'<div></div>'.repeat(new Date(y,m,1).getDay())
 for(let i=1;i<=new Date(y,m+1,0).getDate();i++){
 let date=new Date(y,m,i),k=key(date),b=document.createElement('button')
-b.textContent=i;b.className=[k===key(selected)?'picked':'',k===key(new Date())?'today':'',days.has(k)?'done':''].join(' ')
+b.setAttribute('aria-pressed',k===key(selected));if(k===key(new Date()))b.setAttribute('aria-current','date');b.textContent=i;b.className=[k===key(selected)?'picked':'',k===key(new Date())?'today':'',days.has(k)?'done':''].join(' ')
 b.setAttribute('aria-label',k+(days.has(k)?' 記録あり':''));b.onclick=()=>{selected=date;calendar()};$('days').append(b)}
 let day=list.filter(a=>a.date===key(selected))
 $('date').textContent=(m+1)+'月'+selected.getDate()+'日（'+'日月火水木金土'[selected.getDay()]+'）'+(day.length?'　合計 '+fmt(day.reduce((s,a)=>s+a.sec,0)):'')
@@ -26,10 +23,14 @@ $('logs').textContent=day.length?'':'この日の記録はありません'
 for(let a of day){let row=document.createElement('div');for(let v of [a.time,courses[Number.isInteger(a.course)?a.course:0]?.[0]||courses[0][0],a.mode,fmt(a.sec)]){let s=document.createElement('span');s.textContent=v;row.append(s)}$('logs').append(row)}
 }
 calendar()
+function refresh(){records=readSessions();calendar()}
+window.addEventListener('storage',e=>{if(relevant(e.key)&&!run)refresh()})
+window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
+$('today').onclick=()=>{selected=new Date();refresh()}
 for(let [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{selected=new Date(selected.getFullYear(),selected.getMonth()+n,1);if(key(selected).slice(0,7)===key(new Date()).slice(0,7))selected=new Date();calendar()}
 function notice(t,msg){$('title').textContent=t;$('message').innerHTML=msg;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>notice('使い方・注意点','Questのブラウザでこのページを開き、座って正面を向いてから「VRでスタート」を押してください。最初は1分から。光を無理なく目で追い、自然にまばたきします。時間になると自動で終了します。<p>途中でやめるにはコントローラーのトリガーを押すか、システムメニューからVRを終了します。頭痛、吐き気、かすみ、二重に見えるなどの症状があればすぐに外し、症状が続く場合は眼科に相談してください。</p><p>緑の点が記録のある日です。日付を押すと開始時刻と表示時間がわかります。視線は測定しません。記録はこのブラウザのローカルストレージに保存され、同じドメイン内の他のページからも読み取り可能です。記録をサーバーに送信する機能はありません。サイトデータを消すと記録は失われます。</p><b>医学的な根拠</b><p><a href="https://pubmed.ncbi.nlm.nih.gov/37740051/" target="_blank" rel="noopener noreferrer">眼の運動と近視の研究レビュー</a>では近視の予防・進行抑制効果は限定的です。この練習で視力が回復する根拠はありません。<a href="https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/convergence-insufficiency" target="_blank" rel="noopener noreferrer">輻輳不全の治療</a>には専門的な評価が必要です。</p><a href="https://learn.microsoft.com/en-us/windows/mixed-reality/design/comfort" target="_blank" rel="noopener noreferrer">VRの焦点と奥行きについて</a>')
+$('help').onclick=()=>notice('使い方・注意点','Questのブラウザでこのページを開き、座って正面を向いてから「VRでスタート」を押してください。最初は1分から。光を無理なく目で追い、自然にまばたきします。時間になると自動で終了します。<p>途中でやめるにはコントローラーのトリガーを押すか、システムメニューからVRを終了します。頭痛、吐き気、かすみ、二重に見えるなどの症状があればすぐに外し、症状が続く場合は眼科に相談してください。</p><p>緑の点が記録のある日です。日付を押すと開始時刻、コース、表示時間がわかります。日付をまたぐ場合は開始日にまとめます。途中経過は5秒ごとに保存します。視線は測定しません。記録はこのブラウザのローカルストレージに保存され、同じドメイン内の他のページからも読み取り可能です。記録をサーバーに送信する機能はありません。サイトデータを消すと記録は失われます。</p><b>医学的な根拠</b><p><a href="https://pubmed.ncbi.nlm.nih.gov/37740051/" target="_blank" rel="noopener noreferrer">眼の運動と近視の研究レビュー</a>では近視の予防・進行抑制効果は限定的です。この練習で視力が回復する根拠はありません。<a href="https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/convergence-insufficiency" target="_blank" rel="noopener noreferrer">輻輳不全の治療</a>には専門的な評価が必要です。</p><a href="https://learn.microsoft.com/en-us/windows/mixed-reality/design/comfort" target="_blank" rel="noopener noreferrer">VRの焦点と奥行きについて</a>')
 let view=null,screenRenderer=null,cam=null
 let course=0
 function preview(){
@@ -65,24 +66,33 @@ courses.forEach(([name,kind],id)=>{
  $('courses').append(b)
 })
 let duration=60,run=null,busy=false
-document.querySelectorAll('.times button').forEach(b=>b.onclick=()=>{duration=parseInt(b.textContent)*60;document.querySelectorAll('.times button').forEach(a=>a.setAttribute('aria-pressed',a===b))})
-function start(xr){run={xr,start:new Date(),elapsed:0,last:performance.now()}}
+document.querySelectorAll('.times button').forEach(b=>b.onclick=()=>{if(busy)return;duration=parseInt(b.textContent)*60;document.querySelectorAll('.times button').forEach(a=>a.setAttribute('aria-pressed',a===b))})
+function start(xr){
+ run=begin(xr,course,duration)
+ document.querySelector('main').inert=true
+ document.querySelector('header').inert=true
+}
 function end(){
-if(!run)return
-let {start:d,elapsed,xr}=run;run=null;busy=false;$('stage').hidden=true
-if(view){view.dispose();view=null;screenRenderer.domElement.remove()}
-if(course)preview()
-let sec=Math.min(duration,Math.floor(elapsed/1000))
-if(sec){records.unshift({course,date:key(d),time:pad(d.getHours())+':'+pad(d.getMinutes()),mode:xr?'VR':'通常画面',sec})
-try{localStorage.setItem('nagi-gpt-v1',JSON.stringify(records));saved=true}catch{saved=false}
-selected=d;calendar()}
-notice('トレーニング終了',(sec?fmt(sec)+(saved?'を記録しました。':'（保存できませんでした）。'):'1秒未満のため記録されません。')+'<p>'+(xr?'ヘッドセットを外して、':'画面から目を離して、')+'遠くを見ながら目を休めましょう。</p>')
+ if(!run)return
+ const current=run
+ run=null
+ busy=false
+ document.querySelector('main').inert=false
+ document.querySelector('header').inert=false
+ $('stage').hidden=true
+ const sec=Math.floor(current.elapsed/1000)
+ const saved=save(current)
+ if(sec)selected=current.start
+ refresh()
+ if(view){view.dispose();view=null;screenRenderer.domElement.remove()}
+ if(course)preview()
+ const result=sec?courses[current.course][0]+' ・ '+fmt(sec)+(saved?'を記録しました。':'（このタブを閉じると記録が失われます）。'):'1秒未満のため記録されません。'
+ notice('トレーニング終了',result+'<p>'+(current.xr?'ヘッドセットを外して、':'画面から目を離して、')+'遠くを見ながら目を休めましょう。</p>')
 }
 function step(){
-let now=performance.now(),delta=now-run.last;run.last=now
-if(delta<1000&&(!run.xr||run.xr.visibilityState==='visible'))run.elapsed+=delta
-let t=run.elapsed/1000;const [x,y]=motion(course,t)
-return {x,y,left:Math.max(0,Math.ceil(duration-t))}
+ tick(run)
+ const t=run.elapsed/1000,[x,y]=motion(run.course,t)
+ return {x,y,left:Math.max(0,Math.ceil(run.duration-t))}
 }
 function flat(){
  if(!run||run.xr)return
@@ -129,11 +139,16 @@ const {scene,root:group}=world
 let exiting=false,ready=false
 function leave(){if(!exiting){exiting=true;session.end().catch(()=>{exiting=false})}}
 session.addEventListener('end',()=>{renderer.setAnimationLoop(null);world.dispose();renderer.dispose();end();busy=false},{once:true})
+session.addEventListener('visibilitychange',()=>{
+ if(run?.xr!==session)return
+ run.last=performance.now()
+ if(session.visibilityState!=='visible')save(run)
+})
 session.addEventListener('select',()=>{if(run&&run.elapsed>900)leave()})
 await renderer.xr.setSession(session)
 renderer.setAnimationLoop((time,frame)=>{
 if(exiting||!frame)return
-if(!ready){let pose=frame.getViewerPose(renderer.xr.getReferenceSpace());if(!pose)return
+if(!ready){if(session.visibilityState!=='visible')return;let pose=frame.getViewerPose(renderer.xr.getReferenceSpace());if(!pose)return
 group.position.copy(pose.transform.position);group.rotation.y=new T.Euler().setFromQuaternion(new T.Quaternion().copy(pose.transform.orientation),"YXZ").y;ready=true;start(session)}
 if(!run)return leave()
 let {x,y,left}=step();world.update(run.elapsed/1000,x,y);renderer.render(scene,camera)
@@ -141,5 +156,3 @@ if(!left)leave()
 })
 }catch(err){if(session)await session.end().catch(()=>{});busy=false;notice('VRを開始できませんでした','Questのブラウザでこのページを直接開き、VRへのアクセスを許可してください。PCやスマホでは「通常画面でスタート」で試せます。')}
 }
-
-

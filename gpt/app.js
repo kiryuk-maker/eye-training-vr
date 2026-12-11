@@ -1,6 +1,6 @@
 import {drawCalendar} from './calendar.js'
 import {key,fmt,readSessions,save,begin,tick,relevant} from './sessions.js'
-import {worldFor,courses} from './courses.js?v=reef7'
+import {worldFor,courses} from './courses.js?v=grove8'
 import {settings,trajectory} from './controls.js'
 import * as T from './three.module.js'
 const $=id=>document.getElementById(id)

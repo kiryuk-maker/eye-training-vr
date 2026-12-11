@@ -1,3 +1,4 @@
+import {buildGrove} from './grove.js'
 import {buildReef} from './reef.js'
 import * as T from './three.module.js'
 import {lakeWorld} from './world.js?v=motion3'
@@ -52,8 +53,8 @@ export function worldFor(id){
   points.push(d*Math.cos(a)*Math.sqrt(1-b*b),d*b,d*Math.sin(a)*Math.sqrt(1-b*b))
  }
  dust.setAttribute('position',new T.Float32BufferAttribute(points,3))
- const specks=new T.Points(dust,new T.PointsMaterial({color:space?0xe4e2ff:sea?0x9bf4ff:0xf6ff77,size:space?.16:sea?.018:.055,transparent:true,opacity:.8,fog:false}))
- root.add(specks)
+ const specks=space||sea?new T.Points(dust,new T.PointsMaterial({color:space?0xe4e2ff:sea?0x9bf4ff:0xf6ff77,size:space?.16:sea?.018:.055,transparent:true,opacity:.8,fog:false})):null
+ if(specks)root.add(specks)
  const sun=new T.DirectionalLight(0xffedda,2.25)
  sun.position.set(-6,8,3);root.add(sun,new T.HemisphereLight(0xb7dcff,0x774866,1.3))
  function batch(geometry,count,make,lit=true){
@@ -66,7 +67,7 @@ export function worldFor(id){
   }
   root.add(obj);return obj
  }
- let bubbles,animateReef
+ let bubbles,animateReef,animateGrove
  if(space){
   const planet=add(new T.SphereGeometry(3.3,64,40),new T.MeshLambertMaterial({color:0xb594e8}),9,5.4,-18)
   for(const [a,b,col] of [[4,4.4,0x8a72c9],[4.5,5.5,0xc7baff],[5.62,5.72,0xffe6c0],[5.8,6.1,0x756fc9]]){
@@ -79,13 +80,6 @@ export function worldFor(id){
    return [d*Math.cos(a),-2.5-r()*3,d*Math.sin(a),w,w*.68,w*.9,r()*4,r()*3,r()*5,0x665887]
   })
  }else{
-  if(!sea){
-  add(new T.CircleGeometry(60,64),basic(0x102e2d),0,-1.85,0).rotation.x=-Math.PI/2
-  batch(new T.IcosahedronGeometry(1,1),280,()=>{
-   let a=r()*6.283,d=2+r()*23,w=.22+r()*1.2
-   return [Math.cos(a)*d,-1.94,Math.sin(a)*d,w,w*(.2+r()*.5),w*.82,0,a,0,0x1c4540]
-  })
-  }
   if(sea){
    animateReef=buildReef(root,r)
    bubbles=batch(new T.TorusGeometry(1,.052,3,12),44,()=>{
@@ -93,17 +87,7 @@ export function worldFor(id){
     return [(r()<.5?-1:1)*(1.65+r()*6),r()*9-3,-3-r()*9,w,w,w,0,0,0,0x80e3ef]
    },false)
   }else{
-   const stalks=[],nodes=[],leaves=[]
-   for(let i=0;i<260;i++){
-    const a=r()*6.28,d=2.2+r()*23,x=Math.cos(a)*d,z=Math.sin(a)*d,w=.05+r()*.12
-    if(z<0&&Math.abs(x)<.32*d&&d<13)continue
-    stalks.push([x,4,z,w,12,w,0,0,0,[0x296855,0x164d47,0x41835c][i%3]])
-    for(let j=0;j<11;j++)nodes.push([x,-1.6+j*.89,z,w*1.07,.052,w*1.07,0,0,0,0x55945d])
-    for(let j=0;j<16;j++)leaves.push([x+r()-.5,r()*6+.85,z+r()-.5,.09,.51,.04,r(),r()*4,r()*3,0x387a51])
-   }
-   batch(new T.CylinderGeometry(.8,1,1,8),stalks.length,i=>stalks[i])
-   batch(new T.CylinderGeometry(1,1,1,8),nodes.length,i=>nodes[i])
-   batch(new T.OctahedronGeometry(),leaves.length,i=>leaves[i])
+   animateGrove=buildGrove(root,r,batch)
   }
  }
  const orb=add(new T.SphereGeometry(.046,24,16),basic(0xfffce1),0,0,0)
@@ -114,7 +98,8 @@ export function worldFor(id){
  return {scene,root,update(t,x,y,d=2.5,size=1){
   orb.scale.setScalar(size)
   orb.position.set(d*.224*x,d*.102*y,-d);orb.lookAt(root.position)
-  if(!space)specks.position.y=.22*Math.sin(t*.43)
+  if(animateGrove)animateGrove(t)
+  if(sea)specks.position.y=.22*Math.sin(t*.43)
   if(bubbles){animateReef(t);bubbles.position.y=1.1*Math.sin(t*.19)}
  },dispose(){
   root.traverse(o=>{if(o.geometry&&!o.isSprite)o.geometry.dispose();o.material?.dispose();if(o.isInstancedMesh)o.dispose()})

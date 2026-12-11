@@ -99,16 +99,20 @@ function end(){
  document.querySelector('header').inert=false
  $('stage').hidden=true
  const sec=Math.floor(current.elapsed/1000)
- const saved=save(current)
- if(sec){selected=current.start;lastToday=key(new Date())}
+ const saved=!current.trial&&save(current)
+ if(sec&&!current.trial){selected=current.start;lastToday=key(new Date())}
  refresh()
  if(view){view.dispose();view=null;screenRenderer.domElement.remove()}
  if(course)preview()
+ if(current.trial){$('trial').focus({preventScroll:true});return}
  const result=sec?courses[current.course][0]+' ・ '+fmt(sec)+(saved?'を記録しました。':'（このタブを閉じると記録が失われます）。'):'1秒未満のため記録されません。'
  notice('トレーニング終了',result+'<p>'+(current.xr?'ヘッドセットを外して、':'画面から目を離して、')+'遠くを見ながら目を休めましょう。</p>')
 }
 function step(){
- tick(run)
+ if(run.trial){
+  const now=performance.now()
+  run.elapsed+=Math.max(0,now-run.last);run.last=now
+ }else tick(run)
  const t=run.elapsed/1000
  return {...trajectory(run.course,t,run.duration,run.controls),left:Math.max(0,Math.ceil(run.duration-t))}
 }
@@ -125,9 +129,11 @@ function flat(){
  }else{
   $('orb').style.transform='translate(-50%,-50%) scale('+(size*2.5/depth)+')';$('orb').style.left=50+x*26+'%';$('orb').style.top=50+y*14+'%'
  }
- $('timer').textContent=pad(Math.floor(left/60))+':'+pad(left%60);requestAnimationFrame(flat)
+ $('timer').textContent=(run.trial?'お試し（記録なし）　':'')+pad(Math.floor(left/60))+':'+pad(left%60);requestAnimationFrame(flat)
 }
-$('flat').onclick=()=>{
+$('flat').onclick=()=>openScreen(false)
+$('trial').onclick=()=>openScreen(true)
+function openScreen(trial){
  if(busy)return
  busy=true
  try{
@@ -138,7 +144,12 @@ $('flat').onclick=()=>{
  }catch{
   view=null;$('orb').hidden=false;$('stage').style.backgroundImage='linear-gradient(#07173299,#07173299),url('+$('lake').toDataURL()+')'
  }
- $('stage').hidden=false;start(null);flat()
+ $('stage').hidden=false;start(null)
+ run.trial=trial
+ if(trial)run.duration=15
+ $('stop').textContent=trial?'お試しを終了':'終了する'
+ $('stop').focus({preventScroll:true})
+ flat()
 }
 $('stop').onclick=end
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&run&&!run.xr)end()})

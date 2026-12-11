@@ -176,3 +176,8 @@ nav,.jump{display:flex;align-items:center;gap:7px}
 @media(min-width:541px) and (max-height:680px){
  .art canvas{object-position:50% 37%}
 }
+
+#trial{position:absolute;right:16px;top:14px;background:#0c2148b8;border:1px solid #ffffff85;color:white;min-height:44px;padding:0 15px;border-radius:24px;font-size:14px}
+#trial:before{content:"";border-top:6px solid transparent;border-bottom:6px solid transparent;border-left:9px solid white}
+#trial:hover{background:#10255a}
+@media(max-width:390px){#trial{right:9px;top:10px;padding:0 10px;font-size:13px;gap:6px}.caption small{padding:5px 8px;font-size:13px}}

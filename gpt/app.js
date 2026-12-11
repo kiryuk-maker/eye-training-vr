@@ -1,3 +1,4 @@
+import {drawCalendar} from './calendar.js'
 import {key,fmt,readSessions,save,begin,tick,relevant} from './sessions.js'
 import {worldFor,courses} from './courses.js?v=motion3'
 import {settings,trajectory} from './controls.js'
@@ -6,32 +7,37 @@ const $=id=>document.getElementById(id)
 const icons={help:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0 M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 17v.2',moon:'M20 15A9 9 0 0 1 9 4A9 9 0 1 0 20 15Z',clock:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0 M12 6v6l4 2',vr:'M5 5h14q3 0 3 4v7q0 3-3 3h-3l-3-3h-2l-3 3H5q-3 0-3-3V9q0-4 3-4Z M7 11v1M17 11v1',screen:'M3 4h18v13H3Z M12 17v3M8 20h8',cal:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4M17 3v4M3 10h18M8 14h1M12 14h1M16 14h1M8 17h1M12 17h1',info:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M12 11v6M12 7v.3'}
 document.querySelectorAll('i').forEach(i=>i.innerHTML='<svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="'+icons[i.dataset.i]+'"/></svg>')
 const pad=n=>String(n).padStart(2,'0')
+let duration=60,run=null,busy=false
 let selected=new Date(),records=readSessions()
 function calendar(){
-const y=selected.getFullYear(),m=selected.getMonth(),prefix=key(selected).slice(0,7),list=records.filter(a=>a.date.startsWith(prefix)),days=new Set(list.map(a=>a.date)),sum=list.reduce((s,a)=>s+a.sec,0)
-$('month').textContent=y+'年'+(m+1)+'月'
-document.querySelectorAll('.stats div').forEach((d,i)=>d.firstChild.textContent=(prefix===key(new Date()).slice(0,7)?'今月':(m+1)+'月')+(i?'の実施日数':'の合計'))
-$('total').innerHTML='<span>'+Math.floor(sum/60)+'</span>分'+(sum%60?'<span>'+sum%60+'</span>秒':'')
-$('count').innerHTML='<span>'+days.size+'</span>日'
-$('days').innerHTML=[...'日月火水木金土'].map(d=>'<label>'+d+'</label>').join('')+'<div></div>'.repeat(new Date(y,m,1).getDay())
-for(let i=1;i<=new Date(y,m+1,0).getDate();i++){
-let date=new Date(y,m,i),k=key(date),b=document.createElement('button')
-b.setAttribute('aria-pressed',k===key(selected));if(k===key(new Date()))b.setAttribute('aria-current','date');b.textContent=i;b.className=[k===key(selected)?'picked':'',k===key(new Date())?'today':'',days.has(k)?'done':''].join(' ')
-b.setAttribute('aria-label',k+(days.has(k)?' 記録あり':''));b.onclick=()=>{selected=date;calendar()};$('days').append(b)}
-let day=list.filter(a=>a.date===key(selected))
-$('date').textContent=(m+1)+'月'+selected.getDate()+'日（'+'日月火水木金土'[selected.getDay()]+'）'+(day.length?'　合計 '+fmt(day.reduce((s,a)=>s+a.sec,0)):'')
-$('logs').textContent=day.length?'':'この日の記録はありません'
-for(let a of day){let row=document.createElement('div');for(let v of [a.time,courses[Number.isInteger(a.course)?a.course:0]?.[0]||courses[0][0],a.mode,fmt(a.sec)]){let s=document.createElement('span');s.textContent=v;row.append(s)}$('logs').append(row)}
+ drawCalendar(selected,records,courses,date=>{selected=date;calendar()})
 }
 calendar()
-function refresh(){records=readSessions();calendar()}
+let lastToday=key(new Date())
+function refresh(){
+ const today=key(new Date())
+ if(!run&&key(selected)===lastToday&&lastToday!==today)selected=new Date()
+ lastToday=today
+ records=readSessions()
+ calendar()
+}
+function rollover(){
+ const now=new Date()
+ if(!run&&key(now)!==lastToday)refresh()
+ const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
+ setTimeout(rollover,midnight-now+100)
+}
+rollover()
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&!run&&key(new Date())!==lastToday)refresh()
+})
 window.addEventListener('storage',e=>{if(relevant(e.key)&&!run)refresh()})
 window.addEventListener('pageshow',e=>{if(e.persisted)refresh()})
 $('today').onclick=()=>{selected=new Date();refresh()}
 for(let [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{selected=new Date(selected.getFullYear(),selected.getMonth()+n,1);if(key(selected).slice(0,7)===key(new Date()).slice(0,7))selected=new Date();calendar()}
 function notice(t,msg){$('title').textContent=t;$('message').innerHTML=msg;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>notice('使い方・注意点','Questのブラウザでこのページを開き、座って正面を向いてから「VRでスタート」を押してください。最初は1分から。光は正面で1秒静止したあと、ゆっくり動き始めます。「光の動きと大きさ」で速さ、奥行き、大きさを調整できます。光を無理なく目で追い、自然にまばたきします。時間になると自動で終了します。<p>途中でやめるにはコントローラーのトリガーを押すか、システムメニューからVRを終了します。頭痛、吐き気、かすみ、二重に見えるなどの症状があればすぐに外し、症状が続く場合は眼科に相談してください。</p><p>緑の点が記録のある日です。日付を押すと開始時刻、コース、表示時間がわかります。日付をまたぐ場合は開始日にまとめます。途中経過は5秒ごとに保存します。視線は測定しません。記録はこのブラウザのローカルストレージに保存され、同じドメイン内の他のページからも読み取り可能です。記録をサーバーに送信する機能はありません。サイトデータを消すと記録は失われます。</p><b>医学的な根拠</b><p><a href="https://pubmed.ncbi.nlm.nih.gov/37740051/" target="_blank" rel="noopener noreferrer">眼の運動と近視の研究レビュー</a>では近視の予防・進行抑制効果は限定的です。この練習で視力が回復する根拠はありません。<a href="https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/convergence-insufficiency" target="_blank" rel="noopener noreferrer">輻輳不全の治療</a>には専門的な評価が必要です。</p><a href="https://learn.microsoft.com/en-us/windows/mixed-reality/design/comfort" target="_blank" rel="noopener noreferrer">VRの焦点と奥行きについて</a>')
+$('help').onclick=()=>notice('使い方・注意点','Questのブラウザでこのページを開き、座って正面を向いてから「VRでスタート」を押してください。最初は1分から。光は正面で1秒静止したあと、ゆっくり動き始めます。「光の動きと大きさ」で速さ、奥行き、大きさを調整できます。光を無理なく目で追い、自然にまばたきします。時間になると自動で終了します。<p>途中でやめるにはコントローラーのトリガーを押すか、システムメニューからVRを終了します。頭痛、吐き気、かすみ、二重に見えるなどの症状があればすぐに外し、症状が続く場合は眼科に相談してください。</p><p>記録のある日は日付の下に合計時間が表示されます。日付を押すと開始時刻、コース、表示時間がわかります。日付をまたぐ場合は開始日にまとめます。途中経過は5秒ごとに保存します。視線は測定しません。記録はこのブラウザのローカルストレージに保存され、同じドメイン内の他のページからも読み取り可能です。記録をサーバーに送信する機能はありません。サイトデータを消すと記録は失われます。</p><b>医学的な根拠</b><p><a href="https://pubmed.ncbi.nlm.nih.gov/37740051/" target="_blank" rel="noopener noreferrer">眼の運動と近視の研究レビュー</a>では近視の予防・進行抑制効果は限定的です。この練習で視力が回復する根拠はありません。<a href="https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/convergence-insufficiency" target="_blank" rel="noopener noreferrer">輻輳不全の治療</a>には専門的な評価が必要です。</p><a href="https://learn.microsoft.com/en-us/windows/mixed-reality/design/comfort" target="_blank" rel="noopener noreferrer">VRの焦点と奥行きについて</a>')
 let view=null,screenRenderer=null,cam=null
 let course=0
 function updateTip(prefs){
@@ -77,7 +83,6 @@ courses.forEach(([name,kind],id)=>{
  }
  $('courses').append(b)
 })
-let duration=60,run=null,busy=false
 document.querySelectorAll('.times button').forEach(b=>b.onclick=()=>{if(busy)return;duration=parseInt(b.textContent)*60;document.querySelectorAll('.times button').forEach(a=>a.setAttribute('aria-pressed',a===b))})
 function start(xr){
  run=begin(xr,course,duration)
@@ -95,7 +100,7 @@ function end(){
  $('stage').hidden=true
  const sec=Math.floor(current.elapsed/1000)
  const saved=save(current)
- if(sec)selected=current.start
+ if(sec){selected=current.start;lastToday=key(new Date())}
  refresh()
  if(view){view.dispose();view=null;screenRenderer.domElement.remove()}
  if(course)preview()

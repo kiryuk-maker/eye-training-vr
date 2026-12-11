@@ -128,9 +128,9 @@ export function lakeWorld(){
  shine(orb,0,0,0,.43,0xffbf42)
  const ring=mesh(new T.TorusGeometry(.063,.0018,6,48),new T.MeshBasicMaterial({color:0xffea91}))
  orb.add(ring)
- return {scene,root,update(t,x,y){
+ return {scene,root,update(t,x,y,depth=2.5,size=1){
   clock.value=t*.42
-  const depth=2.62-.93*Math.cos(t*Math.PI/10)
+  orb.scale.setScalar(size)
   orb.position.set(x*.224*depth,y*.102*depth,-depth)
   orb.lookAt(root.position)
  },dispose(){
@@ -138,4 +138,3 @@ export function lakeWorld(){
   map.dispose()
  }}
 }
-

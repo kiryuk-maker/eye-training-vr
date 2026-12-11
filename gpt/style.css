@@ -16,3 +16,18 @@
 @media(max-width:520px){#courses{grid-template-columns:repeat(2,1fr)}#courses button{flex-direction:row;gap:8px;font-size:15px}.caption p{max-width:15em}.art{min-height:230px}}
 
 #today{margin-left:auto;padding:7px 12px;font-size:14px;color:#344ed1;background:#edf1ff}#today:hover{background:#dce4ff}button:focus-visible{outline:3px solid #856217;outline-offset:3px}
+
+#controls{border-radius:14px;background:#f4f6fc;margin:-6px 0 18px;padding:0 15px}
+#controls summary{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:50px;font-size:15px;font-weight:600;list-style:none}
+#controls summary::-webkit-details-marker{display:none}
+#controls summary:after{content:'';width:8px;height:8px;border:solid #52668c;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 4px;flex-shrink:0}
+#controls[open] summary:after{transform:rotate(225deg);margin-top:7px}
+#settingSummary{color:#4357a1;font-size:14px;margin-left:auto;text-align:right;max-width:53%}
+.setting,.settingsFoot{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:15px}
+.setting>span{width:4em}
+.setting>div{display:flex;gap:6px;flex:1}
+.setting button{flex:1;min-height:44px;background:white;color:#46597c;border-radius:10px;border:1px solid #d7dfef}
+.setting [aria-pressed=true]{color:#2947ca;border-color:#4360df;background:#e8efff;box-shadow:inset 0 0 0 1px #4360df}
+.settingsFoot{justify-content:space-between;font-size:14px;color:#526487;padding-bottom:12px}
+#resetControls{color:#3653bf;white-space:nowrap;font-size:14px;min-height:40px}
+@media(max-width:520px){#controls{padding:0 10px}.setting>span{width:3em}.setting button{font-size:14px;padding:2px}.setting{gap:6px}#controls summary{font-size:14px;gap:5px}#settingSummary{max-width:43%;padding:6px 0;font-size:13px}}

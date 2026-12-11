@@ -1,5 +1,6 @@
 import {key,fmt,readSessions,save,begin,tick,relevant} from './sessions.js'
-import {worldFor,motion,courses} from './courses.js'
+import {worldFor,courses} from './courses.js?v=motion3'
+import {settings,trajectory} from './controls.js'
 import * as T from './three.module.js'
 const $=id=>document.getElementById(id)
 const icons={help:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0 M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 17v.2',moon:'M20 15A9 9 0 0 1 9 4A9 9 0 1 0 20 15Z',clock:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0 M12 6v6l4 2',vr:'M5 5h14q3 0 3 4v7q0 3-3 3h-3l-3-3h-2l-3 3H5q-3 0-3-3V9q0-4 3-4Z M7 11v1M17 11v1',screen:'M3 4h18v13H3Z M12 17v3M8 20h8',cal:'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM7 3v4M17 3v4M3 10h18M8 14h1M12 14h1M16 14h1M8 17h1M12 17h1',info:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M12 11v6M12 7v.3'}
@@ -30,13 +31,24 @@ $('today').onclick=()=>{selected=new Date();refresh()}
 for(let [id,n] of [['prev',-1],['next',1]])$(id).onclick=()=>{selected=new Date(selected.getFullYear(),selected.getMonth()+n,1);if(key(selected).slice(0,7)===key(new Date()).slice(0,7))selected=new Date();calendar()}
 function notice(t,msg){$('title').textContent=t;$('message').innerHTML=msg;$('modal').showModal()}
 $('close').onclick=()=>$('modal').close()
-$('help').onclick=()=>notice('使い方・注意点','Questのブラウザでこのページを開き、座って正面を向いてから「VRでスタート」を押してください。最初は1分から。光を無理なく目で追い、自然にまばたきします。時間になると自動で終了します。<p>途中でやめるにはコントローラーのトリガーを押すか、システムメニューからVRを終了します。頭痛、吐き気、かすみ、二重に見えるなどの症状があればすぐに外し、症状が続く場合は眼科に相談してください。</p><p>緑の点が記録のある日です。日付を押すと開始時刻、コース、表示時間がわかります。日付をまたぐ場合は開始日にまとめます。途中経過は5秒ごとに保存します。視線は測定しません。記録はこのブラウザのローカルストレージに保存され、同じドメイン内の他のページからも読み取り可能です。記録をサーバーに送信する機能はありません。サイトデータを消すと記録は失われます。</p><b>医学的な根拠</b><p><a href="https://pubmed.ncbi.nlm.nih.gov/37740051/" target="_blank" rel="noopener noreferrer">眼の運動と近視の研究レビュー</a>では近視の予防・進行抑制効果は限定的です。この練習で視力が回復する根拠はありません。<a href="https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/convergence-insufficiency" target="_blank" rel="noopener noreferrer">輻輳不全の治療</a>には専門的な評価が必要です。</p><a href="https://learn.microsoft.com/en-us/windows/mixed-reality/design/comfort" target="_blank" rel="noopener noreferrer">VRの焦点と奥行きについて</a>')
+$('help').onclick=()=>notice('使い方・注意点','Questのブラウザでこのページを開き、座って正面を向いてから「VRでスタート」を押してください。最初は1分から。光は正面で1秒静止したあと、ゆっくり動き始めます。「光の動きと大きさ」で速さ、奥行き、大きさを調整できます。光を無理なく目で追い、自然にまばたきします。時間になると自動で終了します。<p>途中でやめるにはコントローラーのトリガーを押すか、システムメニューからVRを終了します。頭痛、吐き気、かすみ、二重に見えるなどの症状があればすぐに外し、症状が続く場合は眼科に相談してください。</p><p>緑の点が記録のある日です。日付を押すと開始時刻、コース、表示時間がわかります。日付をまたぐ場合は開始日にまとめます。途中経過は5秒ごとに保存します。視線は測定しません。記録はこのブラウザのローカルストレージに保存され、同じドメイン内の他のページからも読み取り可能です。記録をサーバーに送信する機能はありません。サイトデータを消すと記録は失われます。</p><b>医学的な根拠</b><p><a href="https://pubmed.ncbi.nlm.nih.gov/37740051/" target="_blank" rel="noopener noreferrer">眼の運動と近視の研究レビュー</a>では近視の予防・進行抑制効果は限定的です。この練習で視力が回復する根拠はありません。<a href="https://www.nei.nih.gov/eye-health-information/eye-conditions-and-diseases/convergence-insufficiency" target="_blank" rel="noopener noreferrer">輻輳不全の治療</a>には専門的な評価が必要です。</p><a href="https://learn.microsoft.com/en-us/windows/mixed-reality/design/comfort" target="_blank" rel="noopener noreferrer">VRの焦点と奥行きについて</a>')
 let view=null,screenRenderer=null,cam=null
 let course=0
+function updateTip(prefs){
+ const summary=[]
+ if(prefs.speed!==1)summary.push('ゆっくり')
+ if(course!==1&&prefs.depth!==1)summary.push(prefs.depth?'奥行き控えめ':'奥行き固定')
+ if(prefs.size!==1)summary.push('大きめ')
+ $('settingSummary').textContent=summary.join(' ・ ')||'標準'
+ $('depthTip').textContent=course===1?'星の軌道は奥行き固定です。':prefs.depth===0?'光は前後に動きません。':'光が手前と奥を行き来します。'
+ document.querySelector('[data-opt="depth"]').closest('.setting').style.display=course===1?'none':'flex'
+ document.querySelector('.caption p').textContent=course===0&&!prefs.depth?'左右に波を描く光を、目で追ってみましょう。':courses[course][2]
+}
+const controls=settings(updateTip)
 function preview(){
- const [name,kind,tip]=courses[course]
+ const [name]=courses[course]
  $('sceneName').textContent=name+' ・ 3D'
- document.querySelector('.caption p').textContent=tip
+ updateTip(controls)
  $('lake').hidden=course!==0
  const art=document.querySelector('.art')
  art.dataset.course=course
@@ -46,7 +58,7 @@ function preview(){
   screenRenderer??=new T.WebGLRenderer({antialias:true})
   screenRenderer.setPixelRatio(1);screenRenderer.setSize(960,480,false);screenRenderer.domElement.removeAttribute("style")
   const sample=worldFor(course)
-  sample.update(1,.95,-.38)
+  sample.update(1,.95,-.38,2.5,controls.size)
   art.prepend(screenRenderer.domElement)
   screenRenderer.render(sample.scene,new T.PerspectiveCamera(55,2,.05,220))
   sample.dispose()
@@ -69,6 +81,7 @@ let duration=60,run=null,busy=false
 document.querySelectorAll('.times button').forEach(b=>b.onclick=()=>{if(busy)return;duration=parseInt(b.textContent)*60;document.querySelectorAll('.times button').forEach(a=>a.setAttribute('aria-pressed',a===b))})
 function start(xr){
  run=begin(xr,course,duration)
+ run.controls={...controls}
  document.querySelector('main').inert=true
  document.querySelector('header').inert=true
 }
@@ -91,21 +104,21 @@ function end(){
 }
 function step(){
  tick(run)
- const t=run.elapsed/1000,[x,y]=motion(run.course,t)
- return {x,y,left:Math.max(0,Math.ceil(run.duration-t))}
+ const t=run.elapsed/1000
+ return {...trajectory(run.course,t,run.duration,run.controls),left:Math.max(0,Math.ceil(run.duration-t))}
 }
 function flat(){
  if(!run||run.xr)return
- const {x,y,left}=step();if(!left)return end()
+ const {x,y,depth,size,left}=step();if(!left)return end()
  if(view){
   const w=innerWidth,h=innerHeight
   if(cam.aspect!==w/h||screenRenderer.domElement.clientWidth!==w||screenRenderer.domElement.clientHeight!==h){
    cam.aspect=w/h;cam.fov=Math.max(58,2*Math.atan(.32/cam.aspect)*180/Math.PI)
    cam.updateProjectionMatrix();screenRenderer.setSize(w,h)
   }
-  view.update(run.elapsed/1000,x,y);screenRenderer.render(view.scene,cam)
+  view.update(run.elapsed/1000,x,y,depth,size);screenRenderer.render(view.scene,cam)
  }else{
-  $('orb').style.left=50+x*26+'%';$('orb').style.top=50+y*14+'%'
+  $('orb').style.transform='translate(-50%,-50%) scale('+(size*2.5/depth)+')';$('orb').style.left=50+x*26+'%';$('orb').style.top=50+y*14+'%'
  }
  $('timer').textContent=pad(Math.floor(left/60))+':'+pad(left%60);requestAnimationFrame(flat)
 }
@@ -151,7 +164,7 @@ if(exiting||!frame)return
 if(!ready){if(session.visibilityState!=='visible')return;let pose=frame.getViewerPose(renderer.xr.getReferenceSpace());if(!pose)return
 group.position.copy(pose.transform.position);group.rotation.y=new T.Euler().setFromQuaternion(new T.Quaternion().copy(pose.transform.orientation),"YXZ").y;ready=true;start(session)}
 if(!run)return leave()
-let {x,y,left}=step();world.update(run.elapsed/1000,x,y);renderer.render(scene,camera)
+let {x,y,depth,size,left}=step();world.update(run.elapsed/1000,x,y,depth,size);renderer.render(scene,camera)
 if(!left)leave()
 })
 }catch(err){if(session)await session.end().catch(()=>{});busy=false;notice('VRを開始できませんでした','Questのブラウザでこのページを直接開き、VRへのアクセスを許可してください。PCやスマホでは「通常画面でスタート」で試せます。')}

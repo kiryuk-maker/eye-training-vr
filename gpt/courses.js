@@ -1,5 +1,5 @@
 import * as T from './three.module.js'
-import {lakeWorld} from './world.js'
+import {lakeWorld} from './world.js?v=motion3'
 
 export const courses=[
  ['月夜の湖','遠近','手前と奥をゆっくり行き来する光を、目で追ってみましょう。'],
@@ -7,14 +7,6 @@ export const courses=[
  ['珊瑚の海','８の字','海の中で横向きの８の字を描く光を、目で追ってみましょう。'],
  ['蛍の竹林','上下','竹林をふわりと昇り降りする光を、目で追ってみましょう。']
 ]
-export function motion(id,t){
- const p=t*Math.PI/6
- if(id===1)return [Math.sin(p)*.73,Math.cos(p)*1.6]
- if(id===2)return [Math.sin(p*.8),Math.sin(p*1.6)*.94]
- if(id===3)return [.36*Math.sin(p*.5),1.68*Math.sin(p)]
- return [Math.sin(p),Math.sin(p*2)*Math.sin(p/5)]
-}
-
 export function worldFor(id){
  if(!id)return lakeWorld()
  const scene=new T.Scene(),root=new T.Group()
@@ -123,8 +115,8 @@ export function worldFor(id){
  orb.add(ring)
  const glow=new T.Sprite(new T.SpriteMaterial({map:glowMap(),transparent:true,depthWrite:false,blending:T.AdditiveBlending}))
  glow.scale.setScalar(.46);orb.add(glow)
- return {scene,root,update(t,x,y){
-  const d=space?2.5:sea?2.52-.66*Math.cos(t*Math.PI/7.5):2.44+.54*Math.sin(t*Math.PI/12)
+ return {scene,root,update(t,x,y,d=2.5,size=1){
+  orb.scale.setScalar(size)
   orb.position.set(d*.224*x,d*.102*y,-d);orb.lookAt(root.position)
   if(!space)specks.position.y=.22*Math.sin(t*.43)
   if(bubbles)bubbles.position.y=1.1*Math.sin(t*.19)
@@ -139,4 +131,3 @@ function glowMap(){
  gradient.addColorStop(0,'#fffaca');gradient.addColorStop(.25,'#ffce5555');gradient.addColorStop(1,'#ffab2200')
  g.fillStyle=gradient;g.fillRect(0,0,128,128);return new T.CanvasTexture(c)
 }
-

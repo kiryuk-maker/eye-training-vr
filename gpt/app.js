@@ -139,33 +139,81 @@ $('stop').onclick=end
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&run&&!run.xr)end()})
 window.addEventListener('pagehide',end)
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&run&&!run.xr)end()})
+let xrRenderer=null
 $('vr').onclick=async()=>{
-if(busy)return
-busy=true
-let session,renderer
-try{
-session=await navigator.xr.requestSession('immersive-vr')
-renderer=new T.WebGLRenderer({antialias:true})
-renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local')
-const world=worldFor(course),camera=new T.PerspectiveCamera(65,1,.05,220)
-const {scene,root:group}=world
-let exiting=false,ready=false
-function leave(){if(!exiting){exiting=true;session.end().catch(()=>{exiting=false})}}
-session.addEventListener('end',()=>{renderer.setAnimationLoop(null);world.dispose();renderer.dispose();end();busy=false},{once:true})
-session.addEventListener('visibilitychange',()=>{
- if(run?.xr!==session)return
- run.last=performance.now()
- if(session.visibilityState!=='visible')save(run)
-})
-session.addEventListener('select',()=>{if(run&&run.elapsed>900)leave()})
-await renderer.xr.setSession(session)
-renderer.setAnimationLoop((time,frame)=>{
-if(exiting||!frame)return
-if(!ready){if(session.visibilityState!=='visible')return;let pose=frame.getViewerPose(renderer.xr.getReferenceSpace());if(!pose)return
-group.position.copy(pose.transform.position);group.rotation.y=new T.Euler().setFromQuaternion(new T.Quaternion().copy(pose.transform.orientation),"YXZ").y;ready=true;start(session)}
-if(!run)return leave()
-let {x,y,depth,size,left}=step();world.update(run.elapsed/1000,x,y,depth,size);renderer.render(scene,camera)
-if(!left)leave()
-})
-}catch(err){if(session)await session.end().catch(()=>{});busy=false;notice('VRを開始できませんでした','Questのブラウザでこのページを直接開き、VRへのアクセスを許可してください。PCやスマホでは「通常画面でスタート」で試せます。')}
+ if(busy)return
+ busy=true
+ let session,world,renderer
+ let exiting=false,ready=false,ended=false
+ const events=new AbortController()
+ const opts={signal:events.signal}
+ function leave(){
+  if(exiting||ended)return
+  exiting=true
+  session.end().catch(()=>{exiting=false})
+ }
+ function cleanup(){
+  if(ended)return
+  ended=true
+  events.abort()
+  renderer?.setAnimationLoop(null)
+  world?.dispose()
+  if(run?.xr===session)end()
+  busy=false
+ }
+ try{
+  session=await navigator.xr.requestSession('immersive-vr')
+  session.addEventListener('end',cleanup,{once:true})
+  if(!xrRenderer||xrRenderer.getContext().isContextLost()){
+   xrRenderer?.dispose()
+   xrRenderer=new T.WebGLRenderer({antialias:true})
+   xrRenderer.xr.enabled=true
+   xrRenderer.xr.setReferenceSpaceType('local')
+  }
+  renderer=xrRenderer
+  renderer.domElement.addEventListener('webglcontextlost',leave,opts)
+  world=worldFor(course)
+  const camera=new T.PerspectiveCamera(65,1,.05,220)
+  const {scene,root:group}=world
+  session.addEventListener('visibilitychange',()=>{
+   if(run?.xr!==session)return
+   run.last=performance.now()
+   if(session.visibilityState!=='visible')save(run)
+  },opts)
+  session.addEventListener('select',()=>{
+   if(run?.xr===session&&run.elapsed>900)leave()
+  },opts)
+  await renderer.xr.setSession(session)
+  if(ended)return
+  const space=renderer.xr.getReferenceSpace()
+  let center=true
+  space.addEventListener('reset',()=>{center=true},opts)
+  renderer.setAnimationLoop((time,frame)=>{
+   if(exiting||ended||!frame)return
+   const pose=session.visibilityState==='visible'?frame.getViewerPose(space):null
+   if(!pose||!pose.views.length){
+    if(run?.xr===session)run.last=performance.now()
+    return
+   }
+   if(center){
+    group.position.copy(pose.transform.position)
+    group.rotation.y=new T.Euler().setFromQuaternion(new T.Quaternion().copy(pose.transform.orientation),'YXZ').y
+    center=false
+   }
+   if(!ready){ready=true;start(session)}
+   if(run?.xr!==session)return leave()
+   const {x,y,depth,size,left}=step()
+   world.update(run.elapsed/1000,x,y,depth,size)
+   renderer.render(scene,camera)
+   if(!left)leave()
+  })
+ }catch(err){
+  if(session&&!ended)await session.end().catch(()=>{})
+  cleanup()
+  if(renderer){renderer.dispose();xrRenderer=null}
+  const message=err.name==='NotAllowedError'||err.name==='SecurityError'
+   ?'VRの開始が許可されませんでした。Questブラウザでこのページを直接開き、サイトのVRアクセスを許可してから再度お試しください。'
+   :'Questのブラウザでこのページを直接開いてください。PCやスマホでは「通常画面でスタート」で試せます。'
+  notice('VRを開始できませんでした',message)
+ }
 }
